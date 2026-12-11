@@ -15,6 +15,84 @@ nix_flake() {
   nix --extra-experimental-features "nix-command flakes" "$@"
 }
 
+# Write every error line from a build log to run-errors.txt beside this
+# script, then print that file.
+show_build_errors() {
+  local log=$1
+  local out="$ROOT/run-errors.txt"
+  local body count label
+  body=$(mktemp "$ROOT/.tmp-run-errors.XXXXXX")
+  awk '
+    function emit(s) {
+      if (s != "" && !seen[s]++) print s
+    }
+    {
+      prev = cur
+      cur = $0
+    }
+    cur ~ /[Ee][Rr][Rr][Oo][Rr]:/ ||
+    cur ~ /fatal error/ ||
+    cur ~ /undefined reference/ ||
+    cur ~ /collect2:/ ||
+    cur ~ /make: \*\*\*/ ||
+    cur ~ /failed with exit code/ ||
+    cur ~ /builder for / {
+      if (prev ~ /In function|In file included/) emit(prev)
+      emit(cur)
+    }
+  ' "$log" > "$body"
+  if [ ! -s "$body" ]; then
+    {
+      echo "# no error lines matched; last 120 lines of the build log"
+      tail -n 120 "$log"
+    } > "$body"
+  fi
+  count=$(wc -l < "$body" | tr -d ' ')
+  if [ -n "${feature:-}" ]; then
+    label="./run.sh --feature ${feature}"
+  else
+    label="./run.sh"
+  fi
+  {
+    echo "# ${count} lines from ${label}"
+    cat "$body"
+  } > "$out"
+  rm -f "$body"
+  echo "run.sh: errors written to ${out}" >&2
+  cat "$out" >&2
+}
+
+# Run a Nix command. On failure, pull each derivation log and write
+# run-errors.txt beside this script.
+run_nix() {
+  local cmd=$1
+  shift
+  local log=$ROOT/.tmp-run-log
+  local listed drv status
+  : > "$log"
+  set +e
+  nix_flake "$cmd" --print-build-logs "$@" 2>&1 | tee "$log"
+  status=$?
+  set -e
+  if [ "$status" -ne 0 ]; then
+    listed=$(mktemp "$ROOT/.tmp-run-drvs.XXXXXX")
+    grep -oE '/nix/store/[a-z0-9]+-[^[:space:]]+\.drv' "$log" | awk '!seen[$0]++' > "$listed" || true
+    while IFS= read -r drv; do
+      [ -n "$drv" ] || continue
+      {
+        echo
+        echo "----- nix log ${drv} -----"
+        nix_flake log "$drv" || true
+      } >> "$log"
+    done < "$listed"
+    rm -f "$listed"
+    show_build_errors "$log"
+    rm -f "$log"
+    exit "$status"
+  fi
+  rm -f "$log" "$ROOT/run-errors.txt"
+}
+
 usage() {
   cat << EOF
 Usage: ./run.sh [--feature windows|flatpak]
@@ -22,6 +100,8 @@ Usage: ./run.sh [--feature windows|flatpak]
   (no arguments)     Compile the Linux CAD tools and add them to ~/.local/bin
   --feature windows  Cross-compile and pack the x64 MSI (nix build .#windows-msi)
   --feature flatpak  Build the x64 Flatpak (nix run .#build-flatpak)
+
+  If the build fails, every error line is written to ./run-errors.txt
 EOF
 }
 
@@ -61,12 +141,12 @@ if [ -n "$feature" ]; then
   case "$feature" in
     windows|windows-msi)
       mkdir -p "$ROOT/dist"
-      nix_flake build --out-link "$ROOT/dist/windows-msi" .#windows-msi
+      run_nix build --out-link "$ROOT/dist/windows-msi" .#windows-msi
       echo "MSI: $ROOT/dist/windows-msi/MicroMagic-x64.msi"
       exit 0
       ;;
     flatpak)
-      MMI_REPO="$ROOT" nix_flake run .#build-flatpak
+      MMI_REPO="$ROOT" run_nix run .#build-flatpak
       exit 0
       ;;
     *)
@@ -78,7 +158,17 @@ if [ -n "$feature" ]; then
 fi
 
 echo "Compiling CAD tools (Nix toolchain, Bazel build)"
-bash ./build.sh
+linux_log="$ROOT/.tmp-run-log"
+set +e
+bash ./build.sh 2>&1 | tee "$linux_log"
+linux_status=$?
+set -e
+if [ "$linux_status" -ne 0 ]; then
+  show_build_errors "$linux_log"
+  rm -f "$linux_log"
+  exit "$linux_status"
+fi
+rm -f "$linux_log" "$ROOT/run-errors.txt"
 
 bindir="$ROOT/bazel-bin/mmi-vendor/mmi/bin"
 tools_root="$ROOT/bazel-bin/mmi-vendor/mmi"
