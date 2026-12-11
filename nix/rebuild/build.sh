@@ -50,6 +50,17 @@ mmi_is_native() {
   file -L "$f" | grep -q 'ELF 64-bit'
 }
 
+# MinGW gcc appends .exe when -o has no extension. Keep the unsuffixed
+# name the install scripts look up, when that name is not already there.
+mmi_unsuffix_exe() {
+  local f
+  for f in "$@"; do
+    if [ -f "${f}.exe" ] && [ ! -e "$f" ]; then
+      mv -f "${f}.exe" "$f"
+    fi
+  done
+}
+
 : "${CC:=gcc}"
 : "${CXX:=g++}"
 export CC CXX
@@ -268,6 +279,7 @@ build_max() {
     touch "o/${MMI_OBJ}/$name/depend"
   done
   make -s -e -j1 max
+  mmi_unsuffix_exe "o/${MMI_OBJ}/max"
   if [ -x "o/${MMI_OBJ}/max" ]; then
     file "o/${MMI_OBJ}/max" || true
   else
@@ -298,6 +310,10 @@ build_aux() {
     "${max}/o/${MMI_OBJ}/aux/irsim/ana11"
   find "${max}/o/${MMI_OBJ}/maxaux" "${max}/o/${MMI_OBJ}/aux" -type d -exec touch {}/depend \;
   make -C "${max}/maxaux" -e -j1
+  local aux_exe
+  while IFS= read -r aux_exe; do
+    mmi_unsuffix_exe "${aux_exe%.exe}"
+  done < <(find "${max}/o" -type f -name '*.exe')
   local aux found
   for aux in ext2spice ext2sim gemini irsim anXhelper; do
     found="$(LC_ALL=C find "${max}/o" -type f -name "$aux" | LC_ALL=C sort | head -1)"
@@ -322,7 +338,7 @@ build_edif2sue() {
   # Do not leak C-only -std=gnu89 / -Wno-implicit-int into g++.
   local cxxflags="-fcommon -O2 -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -fpermissive -Wno-write-strings -Wno-error -std=gnu++98"
   if ! NIX_CFLAGS_COMPILE="" NIX_CXXFLAGS_COMPILE="${cxxflags}" \
-      make MMI_UTILS="${UTILS}" MMI_CAD="${SRC}" TARGET2=linux \
+      make MMI_UTILS="${UTILS}" MMI_CAD="${SRC}" TARGET2="${MMI_BIN_OS}" \
       CC="${CXX:-g++}" CXX="${CXX:-g++}" \
       CFLAGS="${cxxflags}" CXXFLAGS="${cxxflags}" \
       -j1; then
@@ -336,9 +352,10 @@ build_edif2sue() {
     fi
     NIX_CFLAGS_COMPILE="" NIX_CXXFLAGS_COMPILE="${cxxflags}" \
       ${CXX:-g++} ${cxxflags} -I. -DE2S_VERSION='"1.2.12"' -c "${srcs[@]}"
-    NIX_CFLAGS_COMPILE="" ${CXX:-g++} -o edif2sue.linux ./*.o -lm
+    NIX_CFLAGS_COMPILE="" ${CXX:-g++} -o "edif2sue.${MMI_BIN_OS}" ./*.o -lm
   fi
-  if [ ! -x edif2sue.linux ] && [ ! -x edif2sue ]; then
+  mmi_unsuffix_exe "edif2sue.${MMI_BIN_OS}" edif2sue
+  if [ ! -x "edif2sue.${MMI_BIN_OS}" ] && [ ! -x edif2sue ] && [ ! -x edif2sue.linux ]; then
     log "ERROR: edif2sue binary not produced"
     exit 1
   fi
@@ -351,6 +368,7 @@ build_sue_tee() {
   # sue_tee.c uses // comments (not valid gnu89).
   ${CC:-gcc} -O2 -fcommon -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 \
     "${SRC}/sue4.4/build/sue_tee.c" -o "${SRC}/sue4.4/bin.${MMI_BIN_OS}/sue_tee"
+  mmi_unsuffix_exe "${SRC}/sue4.4/bin.${MMI_BIN_OS}/sue_tee"
   cd "${ROOT}"
 }
 

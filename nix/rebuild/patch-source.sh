@@ -1247,7 +1247,12 @@ make -e sueInit
 make -e sue
 BIN_OS="${MMI_BIN_OS:-linux}"
 mkdir -p "$CSUEDIR/../bin.${BIN_OS}"
-mv -f sue "$CSUEDIR/../bin.${BIN_OS}/sue.exe"
+# MinGW gcc -o sue writes sue.exe.
+if [ -f sue.exe ] && [ ! -f sue ]; then
+  mv -f sue.exe "$CSUEDIR/../bin.${BIN_OS}/sue.exe"
+else
+  mv -f sue "$CSUEDIR/../bin.${BIN_OS}/sue.exe"
+fi
 EOF
 chmod +x src/sue4.4/build/mkcsue
 
@@ -1266,7 +1271,12 @@ cp "$NSTDIR"/Makefile "$NSTDIR"/nst.c "$NSTDIR"/nstAppInit.c .
 make -e nst
 BIN_OS="${MMI_BIN_OS:-linux}"
 mkdir -p "$NSTDIR/bin.${BIN_OS}"
-mv -f nst "$NSTDIR/bin.${BIN_OS}/nst"
+# MinGW gcc -o nst writes nst.exe. The install step wants the unsuffixed name.
+if [ -f nst.exe ] && [ ! -f nst ]; then
+  mv -f nst.exe "$NSTDIR/bin.${BIN_OS}/nst"
+else
+  mv -f nst "$NSTDIR/bin.${BIN_OS}/nst"
+fi
 EOF
 chmod +x src/nst2.4/mknst
 

@@ -57,7 +57,7 @@ let
       pkgs.python3
       pkgs.msitools
       pkgs.gnumake
-      pkgs.file
+      (pkgs.file.out or pkgs.file)
       pkgs.gawk
       pkgs.gnused
       pkgs.findutils

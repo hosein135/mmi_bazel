@@ -26,9 +26,20 @@ mmi_is_native() {
   file -L "$f" | grep -q 'ELF 64-bit'
 }
 
-max_bin="$ROOT/src/max4.3.16/o/${OBJ_OS}/max"
-sue_bin="$ROOT/src/sue4.4/bin.${BIN_OS}/sue.exe"
-nst_bin="$ROOT/src/nst2.4/bin.${BIN_OS}/nst"
+# MinGW may leave the PE image as name.exe. Prefer the unsuffixed path.
+mmi_first() {
+  local f
+  for f in "$@"; do
+    if [ -f "$f" ]; then
+      printf '%s\n' "$f"
+      return 0
+    fi
+  done
+  return 1
+}
+max_bin="$(mmi_first "$ROOT/src/max4.3.16/o/${OBJ_OS}/max" "$ROOT/src/max4.3.16/o/${OBJ_OS}/max.exe" || true)"
+sue_bin="$(mmi_first "$ROOT/src/sue4.4/bin.${BIN_OS}/sue.exe" "$ROOT/src/sue4.4/bin.${BIN_OS}/sue" || true)"
+nst_bin="$(mmi_first "$ROOT/src/nst2.4/bin.${BIN_OS}/nst" "$ROOT/src/nst2.4/bin.${BIN_OS}/nst.exe" || true)"
 
 missing=0
 for src in "$max_bin" "$sue_bin" "$nst_bin"; do
@@ -128,7 +139,11 @@ for aux in ext2spice ext2sim gemini irsim anXhelper; do
 done
 
 e2s=""
-for cand in "$ROOT/src/edif2sue1.2.12/edif2sue.linux" "$ROOT/src/edif2sue1.2.12/edif2sue.exe" "$ROOT/src/edif2sue1.2.12/edif2sue"; do
+for cand in \
+  "$ROOT/src/edif2sue1.2.12/edif2sue.${BIN_OS}" \
+  "$ROOT/src/edif2sue1.2.12/edif2sue.linux" \
+  "$ROOT/src/edif2sue1.2.12/edif2sue.exe" \
+  "$ROOT/src/edif2sue1.2.12/edif2sue"; do
   if [ -x "$cand" ]; then
     e2s="$cand"
     break
@@ -143,9 +158,10 @@ if [ "$OS_NAME" = windows ]; then
   install_bin "$e2s" "$bindir/edif2sue.exe"
 fi
 
-install_bin "$ROOT/src/sue4.4/bin.${BIN_OS}/sue_tee" "$bindir/sue_tee"
+sue_tee_bin="$(mmi_first "$ROOT/src/sue4.4/bin.${BIN_OS}/sue_tee" "$ROOT/src/sue4.4/bin.${BIN_OS}/sue_tee.exe" || true)"
+install_bin "$sue_tee_bin" "$bindir/sue_tee"
 if [ "$OS_NAME" = windows ]; then
-  install_bin "$ROOT/src/sue4.4/bin.${BIN_OS}/sue_tee" "$bindir/sue_tee.exe"
+  install_bin "$sue_tee_bin" "$bindir/sue_tee.exe"
 fi
 if [ ! -x "$bindir/sue_tee" ]; then
   echo "install: missing sue_tee" >&2

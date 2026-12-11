@@ -42,10 +42,39 @@ for tool in make python3 ar; do
   fi
 done
 
+# Cross-compile from Linux: the CAD makefiles choose config.windows from
+# uname. The Nix host reports Linux, which would build the X11 config
+# with the MinGW compiler. A PATH shim answers uname as MinGW.
+if [ "$(uname -s 2>/dev/null || true)" = Linux ]; then
+  MMI_UNAME_DIR="$(mktemp -d "${TMPDIR:-/tmp}/mmi-uname.XXXXXX")"
+  cat > "${MMI_UNAME_DIR}/uname" << 'EOF'
+#!/bin/sh
+case " ${*:-} " in
+  *" -s "*|*" --kernel-name "*) printf '%s\n' MINGW64_NT ;;
+  *" -m "*|*" --machine "*) printf '%s\n' x86_64 ;;
+  *" -r "*|*" --kernel-release "*) printf '%s\n' 10.0.22621 ;;
+  *)
+    if [ $# -eq 0 ]; then
+      printf '%s\n' MINGW64_NT
+    else
+      printf '%s\n' "MINGW64_NT 10.0.22621 x86_64"
+    fi
+    ;;
+esac
+EOF
+  chmod +x "${MMI_UNAME_DIR}/uname"
+  export PATH="${MMI_UNAME_DIR}:${PATH}"
+fi
+
 mkdir -p "$DEST"
 DEST="$(cd "$DEST" && pwd)"
 WORK="${MMI_WORK:-$(mktemp -d "${TMPDIR:-/tmp}/mmi-win.XXXXXX")}"
-cleanup() { rm -rf "$WORK"; }
+cleanup() {
+  rm -rf "$WORK"
+  if [ -n "${MMI_UNAME_DIR:-}" ]; then
+    rm -rf "$MMI_UNAME_DIR"
+  fi
+}
 trap cleanup EXIT
 
 echo "[mmi-win] copying sources to $WORK"
