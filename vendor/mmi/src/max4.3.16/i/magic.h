@@ -50,51 +50,58 @@
 #ifndef _MAGIC
 #define	_MAGIC
 
-#if _MSC_VER || WINNTPAT
-/* _MSC_VER is defined by Microsoft compiler, which is only used
- * for Windows NT compiler.
+#include <stdint.h>
+
+#if defined(_WIN32) || defined(_MSC_VER)
+/* Win32 and Win64, MSVC or MinGW. WINNTPAT selects the Tk console
+ * path in mnMain.c. x64 Windows is LLP64: long is 32 bits, so pointer
+ * packing uses intptr_t (see database.h), not long.
  */
 #ifndef WINNTPAT
 #define WINNTPAT 1
 #endif
-#define	IS_LITTLE_ENDIAN	/* Intel x86 processors. */
-/* Win NT compiler uses __inline for inline functions. */
+#define	IS_LITTLE_ENDIAN
 #ifndef __inline__
-#define __inline__ __inline
+#  if defined(_MSC_VER)
+#    define __inline__ __inline
+#  else
+#    define __inline__ inline
+#  endif
 #endif
-/* The Microsoft folks reserve the words "near" and "far".
- * Magic uses these as identifiers, so rename them.
+
+#if defined(_MSC_VER)
+/* MSVC reserves near/far. MinGW's windows.h defines them as empty,
+ * so renaming them there breaks the SDK headers.
  */
 #define near near_xxx
 #define far far_xxx
-
-/* Some additional junk Win NT doesnt have.
- */
-#define S_IFBLK (S_IFMT+1)  /* Set to an impossible value */
-#define S_IFLNK (S_IFMT+2)  /* Set to an impossible value */
-#define S_IFSOCK (S_IFMT+3)  /* Set to an impossible value */
-
-/* The prototypes for ntohl, etc, used in m/gds/gdsInt.h, are defined
- * in winsock.h.  The prototypes are required, because the dips
- * at Microsoft defined them as using __stdcall instead of cdecl.
- * Unfortunately, winsock.h includes windows.h, and we do not
- * want to include that in every magic C file.  So we have to
- * explicitly pull out the decls we need and put them here.  Yuck.
- */
-long __stdcall ntohl(long);
-short __stdcall ntohs(short);
-long __stdcall htonl(long);
-short __stdcall htons(short);
-
-/* sleep must be _sleep, and does not appear to exist in oldnames.lib
- */
+#include <sys/stat.h>
+#ifndef S_IFBLK
+#define S_IFBLK (S_IFMT+1)
+#endif
+#ifndef S_IFLNK
+#define S_IFLNK (S_IFMT+2)
+#endif
+#ifndef S_IFSOCK
+#define S_IFSOCK (S_IFMT+3)
+#endif
+/* _sleep is milliseconds on MSVC; the historic mapping is kept. */
 #define sleep(x) _sleep(x)
+#define rint(x) floor((x))
+#endif /* _MSC_VER */
 
-/* rint function undefined in MSC library.
+/* gdsInt.h calls ntohl without including winsock. Declare it here so
+ * windows.h is not pulled into every Max file. Skip the declaration
+ * when a winsock header is already visible.
  */
-#define rint(x) floor(x)
+#if !defined(_WINSOCK2API_) && !defined(_WINSOCKAPI_)
+unsigned long __stdcall ntohl(unsigned long);
+unsigned short __stdcall ntohs(unsigned short);
+unsigned long __stdcall htonl(unsigned long);
+unsigned short __stdcall htons(unsigned short);
+#endif
 
-#endif /* WINNTPAT */
+#endif /* _WIN32 */
 
 #ifndef _MATH_H
 #include <math.h>
@@ -278,7 +285,7 @@ extern void MaxAbort(char *fmt, ...);
 		    __LINE__) \
 	: \
 	   FALSE)
-#endif NDEBUG
+#endif /* NDEBUG */
 
 /* prefer ASSERT() to POSIX assert()
 #define assert USE_ASSERT_INSTEAD_OF_assert

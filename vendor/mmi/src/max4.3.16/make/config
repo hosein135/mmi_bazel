@@ -10,7 +10,7 @@
 # 'p' = enable profiling
 #
 
-UNAME = $(shell uname)
+UNAME = $(shell uname -s)
 ifeq "$(UNAME)" "Linux"
   include $(MAKE_DIR)/config.linux$(MAX_CONFIG_OPTIONS)
   GCP = cp	
@@ -23,7 +23,17 @@ ifeq "$(UNAME)" "SunOS"
   include $(MAKE_DIR)/config.solaris$(MAX_CONFIG_OPTIONS)
   GCP = gcp	
 else
+ifneq ($(findstring MINGW,$(UNAME))$(findstring MSYS,$(UNAME))$(findstring CYGWIN,$(UNAME)),)
+  include $(MAKE_DIR)/config.windows
+  GCP = cp
+else
+ifeq "$(OS)" "Windows_NT"
+  include $(MAKE_DIR)/config.windows
+  GCP = cp
+else
     ERROR unrecognized return value from uname system call
+endif
+endif
 endif
 endif
 endif

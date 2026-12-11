@@ -1113,7 +1113,10 @@ proc print_gdsplot {} -desc {
 
   global PRINT MMI_TOOLS MMI_LOCAL env MN_BIN_DIR
 
-  if {[exec uname -s] == "Linux"} {
+  if {[catch {exec uname -s} _print_uname]} {
+    set _print_uname $tcl_platform(os)
+  }
+  if {$_print_uname == "Linux" || $_print_uname == "Windows NT"} {
     warning "Aborting, Gdsplot must run under solaris in this version."
     return
   }

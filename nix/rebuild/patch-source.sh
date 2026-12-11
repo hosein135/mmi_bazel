@@ -22,7 +22,19 @@ else:
         '#include "port.h"\n#include "mem.h"\n',
         '#include "port.h"\n#include "mem.h"\n'
         "#include <stddef.h>\n#include <stdint.h>\n"
-        "extern int posix_memalign(void **memptr, size_t alignment, size_t size);\n",
+        "static void *\n"
+        "mmi_aligned_alloc (size_t alignment, size_t size)\n"
+        "{\n"
+        "#if defined(_WIN32)\n"
+        "  return _aligned_malloc (size, alignment);\n"
+        "#else\n"
+        "  void *p = NULL;\n"
+        "  extern int posix_memalign (void **memptr, size_t alignment, size_t size);\n"
+        "  if (posix_memalign (&p, alignment, size) != 0)\n"
+        "    return NULL;\n"
+        "  return p;\n"
+        "#endif\n"
+        "}\n",
         1,
     )
     old_macros = """#define MEM_MALLOC_OVERHEAD    8
@@ -240,8 +252,7 @@ mem_block_of_pointer (void *ptr)
     new_alloc = """  mem_block block;
   {
     void *p = NULL;
-    if ( posix_memalign (&p, MEM_BLOCK_ALIGN, MEM_BLOCK_ALLOC) != 0 )
-      p = NULL;
+    p = mmi_aligned_alloc (MEM_BLOCK_ALIGN, MEM_BLOCK_ALLOC);
     block = (mem_block) p;
   }
 
@@ -359,8 +370,8 @@ old_int = """#ifdef	ALPHA
 new_int = """#define	INT		intptr_t
 #define ALIGN		intptr_t
 #define	BYPERWD		(sizeof (INT))
-#if defined(__LP64__) || defined(_LP64) || defined(ALPHA)
-#define	LOGBYPERWD	3				    /* LOG2(BYPERWD) */
+#if defined(__LP64__) || defined(_LP64) || defined(_WIN64) || defined(__LLP64__) || defined(ALPHA)
+#define	LOGBYPERWD	3				    /* LOG2(BYPERWD); intptr_t is 8 bytes on Win64 too */
 #else
 #define	LOGBYPERWD	2				    /* LOG2(BYPERWD) */
 #endif"""
@@ -570,18 +581,31 @@ elif "file join $env(MMI_TOOLS) sue" not in t:
         1,
     )
 t = t.replace("set SUE_BIN bin.i486-linux", "set SUE_BIN bin.linux")
+if "Windows NT" not in t and "set SUE_BIN bin.linux" in t:
+    t = t.replace(
+        "  Linux {\n    set SUE_BIN bin.linux\n  }\n",
+        "  Linux {\n    set SUE_BIN bin.linux\n  }\n"
+        "  {Windows NT} {\n    set SUE_BIN bin.windows\n  }\n",
+        1,
+    )
 sue_init.write_text(t, encoding="latin-1")
 print("sueInit.tcl: MMI_TOOLS/sue, bin.linux")
 
 max0 = Path("src/max4.3.16/maxtcl/max0.tcl")
 t = max0.read_text(encoding="latin-1")
-if 'set MN_BIN_DIR "bin.i486-linux"' in t:
+t = t.replace(
+    '"Linux" { set MN_BIN_DIR "bin.i486-linux" }',
+    '"Linux" { set MN_BIN_DIR "bin.linux" }',
+)
+if '"Windows NT"' not in t and '"Linux" { set MN_BIN_DIR "bin.linux" }' in t:
     t = t.replace(
-        '"Linux" { set MN_BIN_DIR "bin.i486-linux" }',
         '"Linux" { set MN_BIN_DIR "bin.linux" }',
+        '"Linux" { set MN_BIN_DIR "bin.linux" }\n'
+        '  "Windows NT" { set MN_BIN_DIR "bin.windows" }',
+        1,
     )
-    max0.write_text(t, encoding="latin-1")
-    print("max0.tcl: bin.linux")
+max0.write_text(t, encoding="latin-1")
+print("max0.tcl: bin.linux / bin.windows")
 
 # GCC 14: block-scope "static int foo(args);" is invalid. Hoist to file scope.
 nested_proto = re.compile(
@@ -1221,8 +1245,9 @@ cp "$CSUEDIR"/Makefile "$CSUEDIR"/sueAppInit.c "$CSUEDIR"/mmiInterrupt.c .
 cp "$CSUEDIR"/steiner.c "$CSUEDIR"/nl_include.h .
 make -e sueInit
 make -e sue
-mkdir -p "$CSUEDIR/../bin.linux"
-mv -f sue "$CSUEDIR/../bin.linux/sue.exe"
+BIN_OS="${MMI_BIN_OS:-linux}"
+mkdir -p "$CSUEDIR/../bin.${BIN_OS}"
+mv -f sue "$CSUEDIR/../bin.${BIN_OS}/sue.exe"
 EOF
 chmod +x src/sue4.4/build/mkcsue
 
@@ -1239,8 +1264,9 @@ cd tmp
 cp "$NSTDIR"/*.tcl "$NSTDIR"/nstinit.a "$NSTDIR"/nstinit.b .
 cp "$NSTDIR"/Makefile "$NSTDIR"/nst.c "$NSTDIR"/nstAppInit.c .
 make -e nst
-mkdir -p "$NSTDIR/bin.linux"
-mv -f nst "$NSTDIR/bin.linux/nst"
+BIN_OS="${MMI_BIN_OS:-linux}"
+mkdir -p "$NSTDIR/bin.${BIN_OS}"
+mv -f nst "$NSTDIR/bin.${BIN_OS}/nst"
 EOF
 chmod +x src/nst2.4/mknst
 

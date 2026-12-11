@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  x64 MSI package for a tree already produced by windows/build.sh.
+  packaging/windows/build-msi.ps1 harvests that tree and compiles this
+  file with WiX 4. This file does not compile the CAD tools.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package
+      Name="Micro Magic CAD"
+      Manufacturer="Micro Magic"
+      Version="4.3.16.0"
+      UpgradeCode="6F0A1C2E-8B44-4D51-9E77-2A6C8F0D4B19"
+      Scope="perMachine"
+      Language="1033">
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Micro Magic CAD is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Micro Magic CAD" />
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="MmiMenu" Name="Micro Magic CAD" />
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="Micro Magic CAD" Level="1">
+      <ComponentGroupRef Id="MmiFiles" />
+      <ComponentRef Id="Launchers" />
+    </Feature>
+
+    <Component Id="Launchers" Directory="INSTALLFOLDER" Guid="B1C2D3E4-F5A6-4789-8ABC-DEF012345678">
+      <RegistryValue Root="HKLM"
+                     Key="Software\Micro Magic CAD"
+                     Name="InstallDir"
+                     Type="string"
+                     Value="[INSTALLFOLDER]"
+                     KeyPath="yes" />
+      <Environment Id="MmiToolsEnv"
+                   Name="MMI_TOOLS"
+                   Value="[INSTALLFOLDER]"
+                   Permanent="no"
+                   Part="last"
+                   Action="set"
+                   System="yes" />
+      <Shortcut Id="MaxMenu"
+                Directory="MmiMenu"
+                Name="MAX"
+                Description="Layout editor"
+                Target="[INSTALLFOLDER]bin\max.cmd"
+                WorkingDirectory="INSTALLFOLDER" />
+      <Shortcut Id="SueMenu"
+                Directory="MmiMenu"
+                Name="SUE"
+                Description="Schematic editor"
+                Target="[INSTALLFOLDER]bin\sue.cmd"
+                WorkingDirectory="INSTALLFOLDER" />
+      <Shortcut Id="NstMenu"
+                Directory="MmiMenu"
+                Name="NST"
+                Description="Netlist tool"
+                Target="[INSTALLFOLDER]bin\nst.cmd"
+                WorkingDirectory="INSTALLFOLDER" />
+      <RemoveFolder Id="RemoveMmiMenu" Directory="MmiMenu" On="uninstall" />
+    </Component>
+
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+  </Package>
+</Wix>

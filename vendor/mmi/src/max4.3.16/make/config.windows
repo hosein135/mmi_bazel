@@ -1,0 +1,15 @@
+# Max configuration for a native x64 Windows build (MinGW-w64 or the
+# MSVC flags in utils/config). Object files land in o/windows.
+
+-include $(MMI_UTILS)/config/main.config
+
+# main.config names the library directory x86_64-windows. Keep the
+# Max object tree under the short name the rest of the makefiles use.
+CONFIG := windows
+
+CONFIG_DEFINES_PERMISSIVE := $(CONFIG_DEFINES) -O2
+CONFIG_DEFINES := $(CONFIG_DEFINES_PERMISSIVE)
+
+# strip(1) from MinGW rejects some freshly linked PE images; the
+# install step does not need a stripped binary.
+CONFIG_STRIP = echo

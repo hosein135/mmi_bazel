@@ -51,14 +51,25 @@
 #else
 
 #  include <string.h>
-#  include <strings.h>
+#  if defined(_WIN32) && !defined(__MINGW32__) && !defined(__MINGW64__)
+#    include <io.h>
+#    include <direct.h>
+#    ifndef strcasecmp
+#      define strcasecmp _stricmp
+#    endif
+#    ifndef strncasecmp
+#      define strncasecmp _strnicmp
+#    endif
+#  else
+#    include <strings.h>
+#    include <sys/time.h>
+#    include <unistd.h>
+#  endif
 
 #endif
 
 
 #include <sys/types.h>
-#include <sys/time.h>
-#include <unistd.h>
 #include <ctype.h>
 
 

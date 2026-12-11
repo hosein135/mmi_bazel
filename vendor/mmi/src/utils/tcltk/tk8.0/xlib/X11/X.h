@@ -40,7 +40,15 @@ SOFTWARE.
 
 /* Resources */
 
+/* Win64 is LLP64: long is 32 bits and a pointer is 64. Tk stores
+ * HWND and pixmap pointers in Window/Drawable/Pixmap, so XID has to
+ * be pointer-sized or those handles are truncated.
+ */
+#if defined(_WIN64)
+typedef unsigned __int64 XID;
+#else
 typedef unsigned long XID;
+#endif
 
 typedef XID Window;
 typedef XID Drawable;

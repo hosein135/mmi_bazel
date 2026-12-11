@@ -1,8 +1,10 @@
 #include <X11/X.h>
 #include <X11/Xlib.h>
 #include <stdio.h>
+#include <string.h>
 #include <tkInt.h>
 #include <tkPort.h>
+#include "tkWinInt.h"
 
 /*
  * Undocumented Xlib internal function
@@ -141,7 +143,30 @@ XGetWindowAttributes(display, w, window_attributes_return)
     Window w;
     XWindowAttributes* window_attributes_return;
 {
-    return 0;
+    TkWinDrawable *twdPtr = (TkWinDrawable *) w;
+
+    memset(window_attributes_return, 0, sizeof(XWindowAttributes));
+    window_attributes_return->visual = DefaultVisual(display, 0);
+    window_attributes_return->depth = DefaultDepth(display, 0);
+    window_attributes_return->colormap = DefaultColormap(display, 0);
+    window_attributes_return->map_state = IsViewable;
+    window_attributes_return->screen = DefaultScreenOfDisplay(display);
+    window_attributes_return->width = DisplayWidth(display, 0);
+    window_attributes_return->height = DisplayHeight(display, 0);
+    if (twdPtr != NULL && twdPtr->type == TWD_WINDOW
+	    && twdPtr->window.winPtr != NULL) {
+	TkWindow *winPtr = twdPtr->window.winPtr;
+	if (winPtr->visual != NULL) {
+	    window_attributes_return->visual = winPtr->visual;
+	}
+	window_attributes_return->width = winPtr->changes.width;
+	window_attributes_return->height = winPtr->changes.height;
+	window_attributes_return->depth = winPtr->depth;
+	if (winPtr->atts.colormap != None) {
+	    window_attributes_return->colormap = winPtr->atts.colormap;
+	}
+    }
+    return 1;
 }
 
 Status

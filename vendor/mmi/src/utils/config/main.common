@@ -81,7 +81,28 @@ ifeq "$(TARGET_OS)" "HPUX"
 
   TARGET_SPECIFIC_LINK_FLAGS := 
 else
+ifeq "$(TARGET_OS)" "WINDOWS"
+  # Tk's Win32 port includes an Xlib-on-GDI layer. Do not link a
+  # system libX11. Headers are the 8.0.4 tree that the Windows
+  # makefile compiles, so the declarations match the library.
+  X_INCLUDE := -I$(MMI_UTILS)/tcltk/tk8.0.4/xlib \
+	-I$(MMI_UTILS)/tcltk/tk8.0.4/win \
+	-I$(MMI_UTILS)/tcltk/tcl8.0.4/win \
+	-I$(MMI_UTILS)/tcltk/tk8.0.4/generic \
+	-I$(MMI_UTILS)/tcltk/tcl8.0.4/generic
+  TARGET_SPECIFIC_INCLUDE := $(X_INCLUDE)
+  TARGET_SPECIFIC_LIB := -static-libgcc -mwindows \
+	-lws2_32 -lgdi32 -lcomdlg32 -lcomctl32 -lshell32 \
+	-lole32 -loleaut32 -luuid -limm32 -ladvapi32 -luser32
+  TARGET_SPECIFIC_DEFINES = -DHAVE_UNISTD_H=1 -DSTATIC_BUILD -D__WIN32__ -DWIN32
+  # Aux Makefiles (irsim, anXhelper) use CONFIG_CFLAGS and not CONFIG_INCLUDES.
+  TARGET_SPECIFIC_CFLAGS := $(X_INCLUDE)
+  TARGET_SPECIFIC_LINK_FLAGS :=
+  C_TCL_DIR := $(MMI_UTILS)/tcltk/tcl8.0.4/generic
+  C_TK_DIR := $(MMI_UTILS)/tcltk/tk8.0.4/generic
+else
   MAKE ERROR TARGET_OS NOT DEFINED
+endif
 endif
 endif
 endif
@@ -98,8 +119,12 @@ endif
 #       Include files
 # ------------------------------------------------------------------------
 C_INCL_DIR  := $(MMI_UTILS)/include
+ifndef C_TCL_DIR
 C_TCL_DIR   := $(MMI_UTILS)/tcltk/tcl8.0/generic
+endif
+ifndef C_TK_DIR
 C_TK_DIR    := $(MMI_UTILS)/tcltk/tk8.0/generic
+endif
 TCL_INCLUDE  := -I$(C_TCL_DIR)
 TK_INCLUDE   := -I$(C_TK_DIR)
 UTILS_INCLUDE := -I$(C_INCL_DIR) -I$(MMI_UTILS)

@@ -844,7 +844,9 @@ set DEFAULT_VERILOG_HEADER {$SCHEM_DIR(verilog)/default_verilog_header.h}
 
 # List of possible spice hosts to look for spice jobs on so we can kill
 # them if desired.
-set SPICEHOSTS [exec uname -n]
+if {[catch {exec uname -n} SPICEHOSTS]} {
+  set SPICEHOSTS [info hostname]
+}
 
 init_global SPICE_TYPES -flags "user netlist" -type LIST \
     -default "ngspice spice adm powermill" -desc {

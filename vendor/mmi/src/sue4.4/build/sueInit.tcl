@@ -47,9 +47,11 @@ if {$SUE_DIR == "."} {
   set SUE_DIR [pwd]
 }
 
-# figure out the architecture for launching certain binaries
-if {[catch "exec uname" arch]} {
-  # shouldn't happen, default to sun
+# figure out the architecture for launching certain binaries.
+# tcl_platform works on Windows, where uname is not installed.
+if {[info exists tcl_platform(os)]} {
+  set arch $tcl_platform(os)
+} elseif {[catch {exec uname} arch]} {
   set arch SunOS
 }
 switch $arch {
@@ -57,7 +59,10 @@ switch $arch {
     set SUE_BIN bin.sparc-solaris2
   }
   Linux {
-    set SUE_BIN bin.i486-linux
+    set SUE_BIN bin.linux
+  }
+  {Windows NT} {
+    set SUE_BIN bin.windows
   }
   HP-UX {
     set SUE_BIN bin.hppa

@@ -108,7 +108,8 @@ global MN_BIN_DIR
 switch "$tcl_platform(os)" {
   "SunOS" { set MN_BIN_DIR "bin.sparc-solaris2" }
   "HP-UX" { set MN_BIN_DIR "bin.hppa-hpux10" }
-  "Linux" { set MN_BIN_DIR "bin.i486-linux" }
+  "Linux" { set MN_BIN_DIR "bin.linux" }
+  "Windows NT" { set MN_BIN_DIR "bin.windows" }
   default { puts "Warning: unrecognized computer platform: $tcl_platform(os)" }
 }
 

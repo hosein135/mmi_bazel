@@ -9,9 +9,26 @@ export LC_ALL=C
 export LANG=C
 export TZ=UTC
 
-max_bin="$ROOT/src/max4.3.16/o/linux/max"
-sue_bin="$ROOT/src/sue4.4/bin.linux/sue.exe"
-nst_bin="$ROOT/src/nst2.4/bin.linux/nst"
+BIN_OS="${MMI_BIN_OS:-linux}"
+OBJ_OS="${MMI_OBJ:-linux}"
+LIBTAG="${MMI_LIBTAG:-x86_64-linux}"
+OS_NAME="${MMI_OS:-linux}"
+
+mmi_is_native() {
+  local f="$1"
+  [ -f "$f" ] && [ -x "$f" ] || return 1
+  if [ "$OS_NAME" = windows ]; then
+    return 0
+  fi
+  if ! command -v file >/dev/null 2>&1; then
+    return 0
+  fi
+  file -L "$f" | grep -q 'ELF 64-bit'
+}
+
+max_bin="$ROOT/src/max4.3.16/o/${OBJ_OS}/max"
+sue_bin="$ROOT/src/sue4.4/bin.${BIN_OS}/sue.exe"
+nst_bin="$ROOT/src/nst2.4/bin.${BIN_OS}/nst"
 
 missing=0
 for src in "$max_bin" "$sue_bin" "$nst_bin"; do
@@ -19,8 +36,8 @@ for src in "$max_bin" "$sue_bin" "$nst_bin"; do
   if [ ! -x "$src" ]; then
     echo "install: missing $name ($src)" >&2
     missing=1
-  elif ! file -L "$src" | grep -q 'ELF 64-bit'; then
-    echo "install: $name is not ELF 64-bit" >&2
+  elif ! mmi_is_native "$src"; then
+    echo "install: $name is not a native 64-bit binary" >&2
     file -L "$src" >&2 || true
     missing=1
   fi
@@ -50,17 +67,23 @@ mkdir -p "$bindir"
 install_bin() {
   local src="$1" dest="$2"
   [ -e "$src" ] || return 0
-  if [ -x "$src" ] && file -L "$src" | grep -q 'ELF 64-bit'; then
+  if mmi_is_native "$src"; then
     install -Dm755 "$src" "$dest"
     file "$dest" || true
-  elif [ -f "$src" ] && ! file -L "$src" | grep -q ELF; then
+  elif [ -f "$src" ] && { [ "$OS_NAME" = windows ] || { command -v file >/dev/null 2>&1 && ! file -L "$src" | grep -q ELF; }; }; then
     install -Dm755 "$src" "$dest"
   fi
 }
 
 install_bin "$max_bin" "$bindir/max.bin"
+if [ "$OS_NAME" = windows ]; then
+  install_bin "$max_bin" "$bindir/max.exe"
+fi
 install_bin "$sue_bin" "$bindir/sue.exe"
 install_bin "$nst_bin" "$bindir/nst"
+if [ "$OS_NAME" = windows ]; then
+  install_bin "$nst_bin" "$bindir/nst.exe"
+fi
 
 if [ -x "$bindir/max.bin" ]; then
   cat > "$bindir/max" << 'EOF'
@@ -105,7 +128,7 @@ for aux in ext2spice ext2sim gemini irsim anXhelper; do
 done
 
 e2s=""
-for cand in "$ROOT/src/edif2sue1.2.12/edif2sue.linux" "$ROOT/src/edif2sue1.2.12/edif2sue"; do
+for cand in "$ROOT/src/edif2sue1.2.12/edif2sue.linux" "$ROOT/src/edif2sue1.2.12/edif2sue.exe" "$ROOT/src/edif2sue1.2.12/edif2sue"; do
   if [ -x "$cand" ]; then
     e2s="$cand"
     break
@@ -116,8 +139,14 @@ if [ -z "$e2s" ]; then
   exit 1
 fi
 install_bin "$e2s" "$bindir/edif2sue"
+if [ "$OS_NAME" = windows ]; then
+  install_bin "$e2s" "$bindir/edif2sue.exe"
+fi
 
-install_bin "$ROOT/src/sue4.4/bin.linux/sue_tee" "$bindir/sue_tee"
+install_bin "$ROOT/src/sue4.4/bin.${BIN_OS}/sue_tee" "$bindir/sue_tee"
+if [ "$OS_NAME" = windows ]; then
+  install_bin "$ROOT/src/sue4.4/bin.${BIN_OS}/sue_tee" "$bindir/sue_tee.exe"
+fi
 if [ ! -x "$bindir/sue_tee" ]; then
   echo "install: missing sue_tee" >&2
   exit 1
@@ -164,13 +193,23 @@ exec "$m4_bin" "$@" 2>/dev/null
 EOF
 chmod 755 "$bindir/mmi_m4"
 
-if [ -x "$ROOT/src/utils/bin.x86_64-linux/tclsh" ]; then
-  install_bin "$ROOT/src/utils/bin.x86_64-linux/tclsh" "$bindir/mmi_tclsh"
+if [ -x "$ROOT/src/utils/bin.${LIBTAG}/tclsh" ] || [ -x "$ROOT/src/utils/bin.${LIBTAG}/tclsh.exe" ]; then
+  tcl_src="$ROOT/src/utils/bin.${LIBTAG}/tclsh"
+  [ -x "$tcl_src" ] || tcl_src="$ROOT/src/utils/bin.${LIBTAG}/tclsh.exe"
+  install_bin "$tcl_src" "$bindir/mmi_tclsh"
+  if [ "$OS_NAME" = windows ]; then
+    install_bin "$tcl_src" "$bindir/mmi_tclsh.exe"
+  fi
   cp -f "$bindir/mmi_tclsh" "$bindir/mmi_tclsh.8.0"
   chmod +x "$bindir/mmi_tclsh.8.0"
 fi
-if [ -x "$ROOT/src/utils/bin.x86_64-linux/wish" ]; then
-  install_bin "$ROOT/src/utils/bin.x86_64-linux/wish" "$bindir/mmi_wish"
+if [ -x "$ROOT/src/utils/bin.${LIBTAG}/wish" ] || [ -x "$ROOT/src/utils/bin.${LIBTAG}/wish.exe" ]; then
+  wish_src="$ROOT/src/utils/bin.${LIBTAG}/wish"
+  [ -x "$wish_src" ] || wish_src="$ROOT/src/utils/bin.${LIBTAG}/wish.exe"
+  install_bin "$wish_src" "$bindir/mmi_wish"
+  if [ "$OS_NAME" = windows ]; then
+    install_bin "$wish_src" "$bindir/mmi_wish.exe"
+  fi
   cp -f "$bindir/mmi_wish" "$bindir/mmi_wish.8.0"
   chmod +x "$bindir/mmi_wish.8.0"
 fi
@@ -188,7 +227,13 @@ for pair in "sue:sue.exe" "nst:nst" "max:max.bin" "edif2sue:edif2sue"; do
   if [ -d "$OUT/mmi/$prod" ] && [ -x "$bindir/$name" ]; then
     mkdir -p "$OUT/mmi/$prod/bin"
     cp -f "$bindir/$name" "$OUT/mmi/$prod/bin/$(basename "$name")"
-    ln -sfn bin "$OUT/mmi/$prod/bin.linux"
+    if [ "$OS_NAME" = windows ]; then
+      rm -rf "$OUT/mmi/$prod/bin.windows"
+      mkdir -p "$OUT/mmi/$prod/bin.windows"
+      cp -a "$OUT/mmi/$prod/bin/." "$OUT/mmi/$prod/bin.windows/"
+    else
+      ln -sfn bin "$OUT/mmi/$prod/bin.linux"
+    fi
   fi
 done
 if [ -x "$bindir/max" ] && [ -d "$OUT/mmi/max/bin" ]; then
@@ -198,10 +243,33 @@ if [ -x "$bindir/sue" ] && [ -d "$OUT/mmi/sue/bin" ]; then
   cp -f "$bindir/sue" "$OUT/mmi/sue/bin/sue"
 fi
 
-ln -sfn bin "$OUT/mmi/bin.linux"
-ln -sfn bin "$OUT/mmi/bin.i486-linux"
-printf 'linux\n' > "$OUT/BINDIR"
+if [ "$OS_NAME" = windows ]; then
+  rm -rf "$OUT/mmi/bin.windows"
+  mkdir -p "$OUT/mmi/bin.windows"
+  cp -a "$bindir/." "$OUT/mmi/bin.windows/"
+  # cmd launchers so a machine without MSYS can start the GUI tools.
+  # MMI_TOOLS is the directory that contains bin/, lib/, and max/.
+  for spec in "max:max.exe" "sue:sue.exe" "nst:nst.exe"; do
+    cmd="${spec%%:*}"
+    exe="${spec##*:}"
+    cat > "$bindir/${cmd}.cmd" << EOF
+@echo off
+setlocal
+set "MMI_TOOLS=%~dp0.."
+set "TCL_LIBRARY=%MMI_TOOLS%\lib\tcl8.0"
+set "TK_LIBRARY=%MMI_TOOLS%\lib\tk8.0"
+set "PATH=%MMI_TOOLS%\\bin;%PATH%"
+"%~dp0${exe}" %*
+EOF
+    cp -f "$bindir/${cmd}.cmd" "$OUT/mmi/bin.windows/${cmd}.cmd"
+  done
+  printf 'windows\n' > "$OUT/BINDIR"
+else
+  ln -sfn bin "$OUT/mmi/bin.linux"
+  ln -sfn bin "$OUT/mmi/bin.i486-linux"
+  printf 'linux\n' > "$OUT/BINDIR"
+fi
 printf '64\n' > "$OUT/BITS"
 
-echo "install: ELF 64-bit tools in $bindir"
+echo "install: native 64-bit tools in $bindir"
 ls -la "$bindir"
