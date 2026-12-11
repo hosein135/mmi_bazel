@@ -25,12 +25,13 @@ if [ -z "$DEST" ]; then
   exit 2
 fi
 
-machine="$(gcc -dumpmachine 2>/dev/null || true)"
+cc_bin="${CC:-gcc}"
+machine="$("$cc_bin" -dumpmachine 2>/dev/null || true)"
 case "$machine" in
   *mingw*|*w64*) ;;
   *)
-    echo "windows/build.sh: gcc -dumpmachine is '${machine:-missing}'." >&2
-    echo "Open the MSYS2 MINGW64 shell so gcc is x86_64-w64-mingw32-gcc." >&2
+    echo "windows/build.sh: ${cc_bin} -dumpmachine is '${machine:-missing}'." >&2
+    echo "Need a MinGW-w64 compiler (MSYS2 MINGW64, or Nix pkgsCross.mingwW64)." >&2
     exit 1
     ;;
 esac

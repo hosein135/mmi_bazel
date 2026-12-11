@@ -30,13 +30,17 @@ fi
 export MMI_BIN_OS MMI_LIBTAG MMI_OBJ
 if [ "$MMI_OS" = windows ]; then
   # MinGW make otherwise uses cmd.exe, and the CAD makefiles use mkdir -p.
-  export MAKEFLAGS="SHELL=/usr/bin/bash${MAKEFLAGS:+ $MAKEFLAGS}"
+  # Nix's sandbox has no /usr/bin/bash; use whichever bash is on PATH.
+  _mmi_bash="$(command -v bash)"
+  export MAKEFLAGS="SHELL=${_mmi_bash}${MAKEFLAGS:+ $MAKEFLAGS}"
+  unset _mmi_bash
 fi
 
-# A built tool is acceptable when it is the native 64-bit image for this OS.
+# A built image is acceptable when it is the native 64-bit format for this OS.
+# Object files are not executable, so this checks the file type, not +x.
 mmi_is_native() {
   local f="$1"
-  [ -f "$f" ] && [ -x "$f" ] || return 1
+  [ -f "$f" ] || return 1
   if [ "$MMI_OS" = windows ]; then
     return 0
   fi

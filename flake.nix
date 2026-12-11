@@ -19,6 +19,7 @@
       };
       sourceDateEpoch = "315532800";
       bazelPkg = pkgs.bazel_7 or pkgs.bazel;
+      installers = import ./nix/installers.nix { inherit pkgs; };
 
       # Same compiler and libraries the CAD makefiles were rebuilt with.
       # This derivation stops after writing bin/mmi-env-bash. It does not
@@ -100,6 +101,13 @@
       packages.${system} = {
         default = bazelEnv;
         bazel-env = bazelEnv;
+        windows-msi = installers.windows-msi;
+        build-flatpak = installers.build-flatpak;
+      };
+
+      apps.${system}.build-flatpak = {
+        type = "app";
+        program = "${installers.build-flatpak}/bin/mmi-build-flatpak";
       };
 
       checks.${system}.bazel-env = pkgs.runCommand "check-mmi-bazel-env" { } ''
@@ -122,6 +130,9 @@
           echo "Nix shell is ready. Bazel compiles the CAD tools:"
           echo "  bazel build //:mmi-vendor"
           echo "Toolchain only: nix build .#bazel-env"
+          echo "Installers (from the repo, via ./run.sh --feature):"
+          echo "  nix build .#windows-msi"
+          echo "  nix run .#build-flatpak"
         '';
       };
     };

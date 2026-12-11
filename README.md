@@ -50,20 +50,13 @@ The previous all-in-Nix FHS runner is described in `README.nix-fhs.md`. This tre
 
 ## Installers
 
-The installer scripts pack a tree that was already compiled. They do not compile the CAD tools.
-
-Windows x64 MSI, from the `mmi` directory `windows/build.sh` wrote:
-
-```powershell
-powershell -File packaging\windows\build-msi.ps1 -Stage DEST\mmi -Out D:\MicroMagic-x64.msi
-```
-
-WiX Toolset 4 (`wix` on `PATH`) produces the MSI. The package is per-machine, x64, and adds MAX, SUE, and NST shortcuts.
-
-Linux x64 Flatpak, for a local bundle or as the manifest to send to Flathub:
+Both installers are Nix packages. WiX the dotnet tool is not in nixpkgs; the MSI is packed with `msitools` (`wixl` and `wixl-heat`). The Windows binaries are cross-compiled with `pkgsCross.mingwW64`. The Flatpak runner uses Nix's `flatpak` and `flatpak-builder`.
 
 ```bash
-bash packaging/flathub/build-flatpak.sh
+./run.sh --feature windows
+./run.sh --feature flatpak
 ```
 
-That downloads the Freedesktop 25.08 SDK and writes `dist/com.micromagic.CAD.flatpak`. The app id is `com.micromagic.CAD`.
+`windows` is `nix build .#windows-msi`. The MSI is linked at `dist/windows-msi/MicroMagic-x64.msi`.
+
+`flatpak` is `nix run .#build-flatpak`. That downloads the Freedesktop 25.08 SDK and writes `dist/com.micromagic.CAD.flatpak`. The app id is `com.micromagic.CAD`.

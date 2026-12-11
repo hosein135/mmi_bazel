@@ -11,6 +11,72 @@ set -euo pipefail
 ROOT=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 cd "$ROOT"
 
+nix_flake() {
+  nix --extra-experimental-features "nix-command flakes" "$@"
+}
+
+usage() {
+  cat << EOF
+Usage: ./run.sh [--feature windows|flatpak]
+
+  (no arguments)     Compile the Linux CAD tools and add them to ~/.local/bin
+  --feature windows  Cross-compile and pack the x64 MSI (nix build .#windows-msi)
+  --feature flatpak  Build the x64 Flatpak (nix run .#build-flatpak)
+EOF
+}
+
+feature=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --feature)
+      if [ $# -lt 2 ]; then
+        echo "run.sh: --feature needs windows or flatpak" >&2
+        usage >&2
+        exit 2
+      fi
+      feature="$2"
+      shift 2
+      ;;
+    --feature=*)
+      feature="${1#--feature=}"
+      shift
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "run.sh: unknown argument: $1" >&2
+      usage >&2
+      exit 2
+      ;;
+  esac
+done
+
+if [ -n "$feature" ]; then
+  if ! command -v nix >/dev/null 2>&1; then
+    echo "run.sh: nix is required for --feature ${feature}" >&2
+    exit 1
+  fi
+  case "$feature" in
+    windows|windows-msi)
+      mkdir -p "$ROOT/dist"
+      nix_flake build --out-link "$ROOT/dist/windows-msi" .#windows-msi
+      echo "MSI: $ROOT/dist/windows-msi/MicroMagic-x64.msi"
+      exit 0
+      ;;
+    flatpak)
+      MMI_REPO="$ROOT" nix_flake run .#build-flatpak
+      exit 0
+      ;;
+    *)
+      echo "run.sh: unknown feature: ${feature}" >&2
+      echo "run.sh: features are windows and flatpak" >&2
+      exit 2
+      ;;
+  esac
+fi
+
 echo "Compiling CAD tools (Nix toolchain, Bazel build)"
 bash ./build.sh
 
