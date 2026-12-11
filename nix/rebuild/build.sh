@@ -80,7 +80,9 @@ export TZ=UTC
 mmi_ar_rcs() { ar -D rcs "$@"; }
 export AR="ar -D rc"
 export RANLIB="${RANLIB:-ranlib}"
-HOST_TCLSH="$(command -v tclsh)"
+# command -v returns 1 when tclsh is absent. Under set -e that aborts
+# the script before the first compile line, with no message.
+HOST_TCLSH="$(command -v tclsh || true)"
 
 LIBDIR="${UTILS}/lib.${MMI_LIBTAG}"
 mkdir -p "${LIBDIR}"
@@ -155,7 +157,13 @@ install_utils_bin() {
 build_prepare() {
   log "prepare (host tool)"
   mkdir -p "${UTILS}/bin.${MMI_LIBTAG}"
-  ${CC:-gcc} ${CFLAGS} "${UTILS}/prepare/prepare.c" -o "${UTILS}/bin.${MMI_LIBTAG}/prepare"
+  # prepare rewrites Tcl into C headers on the machine running the build.
+  # CC is the MinGW cross compiler when MMI_OS=windows, so use the host cc.
+  local host_cc="${CC:-gcc}"
+  if [ "$MMI_OS" = windows ]; then
+    host_cc="${HOST_CC:-cc}"
+  fi
+  ${host_cc} ${CFLAGS} "${UTILS}/prepare/prepare.c" -o "${UTILS}/bin.${MMI_LIBTAG}/prepare"
   chmod +x "${UTILS}/bin.${MMI_LIBTAG}/prepare"
 }
 

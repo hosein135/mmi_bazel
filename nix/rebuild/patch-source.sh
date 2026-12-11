@@ -475,6 +475,8 @@ if old in t:
     t = t.replace(old, new)
     p.write_text(t, encoding="latin-1")
     print("patch:", p, "makemods inlined")
+elif "Doing \$\$mod" in t and "-C m/\$\$mod" in t:
+    print("patch:", p, "makemods already inlined")
 else:
     print("warn: makemods recipe not found in", p)
 PY

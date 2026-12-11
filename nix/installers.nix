@@ -55,6 +55,7 @@ let
     nativeBuildInputs = [
       mingwBin
       pkgs.python3
+      pkgs.tcl
       pkgs.msitools
       pkgs.gnumake
       (pkgs.file.out or pkgs.file)
@@ -69,6 +70,8 @@ let
     dontConfigure = true;
     dontStrip = true;
     dontFixup = true;
+    # Vendor config.guess/config.sub are not used for the MinGW build.
+    dontUpdateAutotoolsGnuConfigScripts = true;
     hardeningDisable = [ "all" ];
     NIX_CFLAGS_COMPILE = "";
     NIX_LDFLAGS = "";
@@ -77,6 +80,7 @@ let
       export MMI_OS=windows
       export CC=gcc
       export CXX=g++
+      export HOST_CC=cc
       export SOURCE_DATE_EPOCH="''${SOURCE_DATE_EPOCH:-315532800}"
       bash windows/build.sh "$TMPDIR/prefix"
       bash nix/build-windows-msi.sh "$TMPDIR/prefix/mmi" "$TMPDIR/MicroMagic-x64.msi"
