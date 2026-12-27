@@ -1,6 +1,6 @@
 """Fetch the Nix toolchain that Bazel uses to compile the CAD sources.
 
-This rule runs `nix build .#bazel-env`. That derivation installs gcc, make,
+This rule runs `nix build .#bazel-env`. That derivation installs clang, make,
 Python, Tcl, GNU tar, and the X11 libraries, then writes a wrapper script
 with those paths and the compiler flags. It does not compile MAX, SUE, or NST.
 """

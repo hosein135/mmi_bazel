@@ -342,13 +342,50 @@ for d in src/utils/tcltk/tcl8.0.4/unix src/utils/tcltk/tk8.0.4/unix; do
   fi
 done
 
-# Do not treat warnings as errors (gcc 14 vs 1990s C).
+# Do not treat warnings as errors (clang vs 1990s C).
 sed -i \
   -e 's/ -Werror//g' \
   -e 's/-Werror//g' \
   -e 's/ -Wuninitialized//g' \
   -e 's/ -Wreturn-type//g' \
   src/max4.3.16/make/config.linux*
+
+# Vendor makefiles still name gcc in places. Point the copied tree at clang.
+python3 - << 'PY'
+from pathlib import Path
+import re
+
+cc_assign = re.compile(r"^(\s*CC\s*:?=\s*)gcc\b", re.M)
+cc_plain = re.compile(r"^(\s*CC\s*=\s*)cc\b", re.M)
+shlib = re.compile(r"^(\s*SHLIB_LD\s*=\s*)gcc\b", re.M)
+recipe_gcc = re.compile(r"^(\t+)gcc\b", re.M)
+
+roots = [Path("src")]
+changed = 0
+for root in roots:
+    for p in root.rglob("*"):
+        if not p.is_file():
+            continue
+        name = p.name
+        if name not in {"Makefile", "Makefile.in", "main.common", "main.config"} and not name.startswith("Makefile."):
+            continue
+        if "RCS" in p.parts:
+            continue
+        try:
+            text = p.read_text(encoding="latin-1")
+        except OSError:
+            continue
+        new = cc_assign.sub(r"\1clang", text)
+        new = cc_plain.sub(r"\1clang", new)
+        new = shlib.sub(r"\1clang", new)
+        new = recipe_gcc.sub(r"\1$(CC)", new)
+        new = new.replace("SHLIB_LD = gcc -shared", "SHLIB_LD = clang -shared")
+        new = new.replace("LD\t\t= gcc -shared", "LD\t\t= clang -shared")
+        if new != text:
+            p.write_text(new, encoding="latin-1")
+            changed += 1
+print("clang rewrite: updated", changed, "makefiles")
+PY
 
 # Magic's page allocator stores pointers in 32-bit INT (OBJECTTOPAGE).
 # That is wrong on LP64 and GCC 14 errors on the casts. Use libc malloc.
@@ -1235,7 +1272,7 @@ cat > src/sue4.4/build/mkcsue << 'EOF'
 set -euo pipefail
 : "${MMI_CAD:?MMI_CAD not set}"
 : "${MMI_UTILS:?MMI_UTILS not set}"
-export MMI_CAD MMI_UTILS CC="${CC:-gcc}" CFLAGS="${CFLAGS:-}"
+export MMI_CAD MMI_UTILS CC="${CC:-clang}" CFLAGS="${CFLAGS:-}"
 SUEDIR=../..
 CSUEDIR=..
 rm -rf tmp
@@ -1249,7 +1286,7 @@ make -e sueInit
 make -e sue
 BIN_OS="${MMI_BIN_OS:-linux}"
 mkdir -p "$CSUEDIR/../bin.${BIN_OS}"
-# MinGW gcc -o sue writes sue.exe.
+# MinGW clang -o sue writes sue.exe.
 if [ -f sue.exe ] && [ ! -f sue ]; then
   mv -f sue.exe "$CSUEDIR/../bin.${BIN_OS}/sue.exe"
 else
@@ -1263,7 +1300,7 @@ cat > src/nst2.4/mknst << 'EOF'
 set -euo pipefail
 : "${MMI_CAD:?MMI_CAD not set}"
 : "${MMI_UTILS:?MMI_UTILS not set}"
-export MMI_CAD MMI_UTILS CC="${CC:-gcc}" CFLAGS="${CFLAGS:-}"
+export MMI_CAD MMI_UTILS CC="${CC:-clang}" CFLAGS="${CFLAGS:-}"
 NSTDIR=..
 rm -rf tmp
 mkdir tmp
@@ -1273,7 +1310,7 @@ cp "$NSTDIR"/Makefile "$NSTDIR"/nst.c "$NSTDIR"/nstAppInit.c .
 make -e nst
 BIN_OS="${MMI_BIN_OS:-linux}"
 mkdir -p "$NSTDIR/bin.${BIN_OS}"
-# MinGW gcc -o nst writes nst.exe. The install step wants the unsuffixed name.
+# MinGW clang -o nst writes nst.exe. The install step wants the unsuffixed name.
 if [ -f nst.exe ] && [ ! -f nst ]; then
   mv -f nst.exe "$NSTDIR/bin.${BIN_OS}/nst"
 else

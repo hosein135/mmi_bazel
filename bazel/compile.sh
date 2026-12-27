@@ -9,7 +9,7 @@ case "$OUT" in
   *) OUT="${ROOT}/${OUT}" ;;
 esac
 
-for tool in gcc g++ make python3 tclsh ar m4 tar file grep sort; do
+for tool in clang clang++ make python3 tclsh ar m4 tar file grep sort; do
   if ! command -v "$tool" >/dev/null 2>&1; then
     echo "mmi compile: ${tool} is not on the Nix toolchain PATH" >&2
     exit 1
@@ -36,7 +36,7 @@ export TZ="${TZ:-UTC}"
 export LC_ALL="${LC_ALL:-C}"
 export LANG="${LANG:-C}"
 
-echo "[mmi-bazel] gcc: $(command -v gcc) ($(gcc -dumpversion))"
+echo "[mmi-bazel] clang: $(command -v clang) ($(clang -dumpversion))"
 
 if ! cp -aL "${ROOT}/vendor/mmi/." "$WORK/tree/"; then
   echo "[mmi-bazel] dereferencing copy failed; copying the tree as-is" >&2

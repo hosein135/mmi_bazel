@@ -7,7 +7,7 @@
 # The compile needs a MinGW-w64 shell (MSYS2 "MINGW64") and several GiB
 # of temporary space. It is not run from the packaging scripts.
 #
-#   pacman -S mingw-w64-x86_64-gcc mingw-w64-x86_64-make python
+#   pacman -S mingw-w64-x86_64-clang mingw-w64-x86_64-make python
 #
 # Usage:
 #   bash windows/build.sh D:/mmi-prefix
@@ -25,7 +25,7 @@ if [ -z "$DEST" ]; then
   exit 2
 fi
 
-cc_bin="${CC:-gcc}"
+cc_bin="${CC:-clang}"
 machine="$("$cc_bin" -dumpmachine 2>/dev/null || true)"
 case "$machine" in
   *mingw*|*w64*) ;;

@@ -9,14 +9,14 @@ bltlib	        = libBLT.so.2.4
 # 	C Compiler options 
 # ------------------------------------------------------------------------
 
-CC 		= gcc
+CC 		= clang
 CFLAGS 		=  
 EXTRA_CFLAGS	= -Wwrite-strings -Wshadow -Wtraditional -fwritable-strings -Wall -fPIC
 DEFINES 	= 
 DEF_BLTINIT	= -DBLT_LIBRARY=\"$(scriptdir)\"
 SHLIB_LD_FLAGS 	= -shared -Wl,-E -Wl,-soname,libBLT.so.2 
 SHLIB_LD_LIBS 	=  
-SHLIB_LD 	= gcc
+SHLIB_LD 	= clang
 
 prefix          = /mmi-cad/utils/tcltk/install.i486-linux2.2
 exec_prefix     = /mmi-cad/utils/tcltk/install.i486-linux2.2

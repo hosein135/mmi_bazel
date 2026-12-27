@@ -62,7 +62,7 @@ DEFINES      = -DSUE_VERSION="\"$(SUE_VERSION)"\" -DSUE2EDIF_VERSION="\"$(SUE2ED
 
 CFLAGS       = -O
 #CFLAGS       = -g
-CC 	     = gcc
+CC 	     = clang
 
 
 # ------------------------------------------------------------------------

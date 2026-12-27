@@ -52,7 +52,7 @@ include $(MMI_UTILS)/config/main.config
 DEFINES      = -DNST_VERSION="\"$(NST_VERSION)"\"
 #CFLAGS       = -g
 CFLAGS       = -O
-CC 	     = gcc
+CC 	     = clang
 
 # Special BLT stuff
 

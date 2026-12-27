@@ -7,7 +7,7 @@
 # 	C Compiler options 
 # ------------------------------------------------------------------------
 
-CC           = gcc
+CC           = clang
 CFLAGS       =  
 EXTRA_CFLAGS = -Wwrite-strings -Wshadow -Wtraditional -fwritable-strings -Wall
 DEFINES      = 

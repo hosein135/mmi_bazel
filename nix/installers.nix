@@ -1,6 +1,6 @@
 # Installer packages for x86_64-linux.
 #
-# windows-msi cross-compiles with nixpkgs' mingwW64 toolchain and packs
+# windows-msi cross-compiles with clang targeting mingwW64 and packs
 # the tree with msitools (wixl / wixl-heat). The derivation stays a
 # Linux build so `nix build .#windows-msi` runs on the Nix host.
 #
@@ -22,11 +22,11 @@ let
       );
   };
 
-  # Prefixed mingw tools, exposed as gcc/g++/ld/ar so the CAD makefiles
-  # pick them up without a cross stdenv (whose .system is Windows).
+  # Prefixed mingw tools, exposed as clang/clang++/ld/ar so the CAD
+  # makefiles pick them up without a cross stdenv (whose .system is Windows).
   mingwBin = pkgs.runCommand "mmi-mingw-bin" {
     nativeBuildInputs = [
-      pkgs.pkgsCross.mingwW64.buildPackages.gcc
+      pkgs.pkgsCross.mingwW64.buildPackages.llvmPackages.clang
       pkgs.pkgsCross.mingwW64.buildPackages.binutils
     ];
   } ''
@@ -34,21 +34,31 @@ let
     link() {
       local name="$1" src
       src=$(command -v "x86_64-w64-mingw32-$name" || true)
+      if [ -z "$src" ]; then
+        src=$(command -v "$name" || true)
+      fi
       if [ -n "$src" ]; then
         ln -s "$src" "$out/bin/$name"
       fi
     }
-    for t in gcc g++ cpp ar as ld nm objcopy objdump ranlib strip; do
+    for t in clang clang++ cpp ar as ld nm objcopy objdump ranlib strip; do
       link "$t"
     done
-    test -x "$out/bin/gcc"
-    test -x "$out/bin/g++"
+    if [ ! -x "$out/bin/cpp" ] && [ -x "$out/bin/clang" ]; then
+      cat > "$out/bin/cpp" << 'EOF'
+#!/bin/sh
+exec clang -E "$@"
+EOF
+      chmod 755 "$out/bin/cpp"
+    fi
+    test -x "$out/bin/clang"
+    test -x "$out/bin/clang++"
     test -x "$out/bin/ld"
     test -x "$out/bin/ar"
-    "$out/bin/gcc" -dumpmachine | grep -E 'mingw|w64'
+    "$out/bin/clang" -dumpmachine | grep -E 'mingw|w64'
   '';
 
-  windows-msi = pkgs.stdenv.mkDerivation {
+  windows-msi = pkgs.llvmPackages.stdenv.mkDerivation {
     pname = "mmi-windows-msi";
     version = "4.3.16";
     inherit src;
@@ -78,9 +88,9 @@ let
     buildPhase = ''
       runHook preBuild
       export MMI_OS=windows
-      export CC=gcc
-      export CXX=g++
-      export HOST_CC=cc
+      export CC=clang
+      export CXX=clang++
+      export HOST_CC=clang
       export SOURCE_DATE_EPOCH="''${SOURCE_DATE_EPOCH:-315532800}"
       bash windows/build.sh "$TMPDIR/prefix"
       bash nix/build-windows-msi.sh "$TMPDIR/prefix/mmi" "$TMPDIR/MicroMagic-x64.msi"
@@ -93,7 +103,7 @@ let
       runHook postInstall
     '';
     meta = {
-      description = "Micro Magic CAD x64 Windows MSI (mingwW64 + msitools wixl)";
+      description = "Micro Magic CAD x64 Windows MSI (mingw clang + msitools wixl)";
       platforms = [ "x86_64-linux" ];
     };
   };

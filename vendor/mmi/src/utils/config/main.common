@@ -188,5 +188,5 @@ CONFIG_CFLAGS := $(TARGET_SPECIFIC_CFLAGS)
 CONFIG_LINK_FLAGS := $(TARGET_SPECIFIC_LINK_FLAGS)
 
 
-# Pat added 7/6/00.  We always use gcc, not /usr/ucb/cc.
-CC := gcc
+# Clang is the CAD compiler for this tree.
+CC := clang

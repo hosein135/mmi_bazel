@@ -178,15 +178,21 @@ else
 fi
 
 # make_tech compiles .tech → .tech27 with mmi_cpp | mmi_m4 (old i486 ELFs).
-# Wrap the FHS GNU tools (gcc's cpp + m4).
+# Wrap the clang preprocessor and GNU m4.
 cat > "$bindir/mmi_cpp" << 'EOF'
 #!/bin/bash
 cpp_bin="$(command -v cpp || true)"
 if [ -z "$cpp_bin" ]; then
-  echo "mmi_cpp: cpp not on PATH (need gcc in the CAD environment)" >&2
+  cpp_bin="$(command -v clang || true)"
+fi
+if [ -z "$cpp_bin" ]; then
+  echo "mmi_cpp: cpp/clang not on PATH (need clang in the CAD environment)" >&2
   exit 1
 fi
 args=()
+case "$(basename "$cpp_bin")" in
+  clang|clang-*) args+=(-E) ;;
+esac
 for a in "$@"; do
   if [ "$a" = "-traditional" ]; then
     args+=(-traditional-cpp)

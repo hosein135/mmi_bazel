@@ -32,7 +32,7 @@ BIN_DIR := /volume/cad/bin.$(TARGET)
 
 LIBTCLMODS=libtclmods8.0.a
 
-CC := gcc
+CC := clang
 COMPILE_FLAGS := $(CONFIG_CFLAGS)  -I. $(CONFIG_INCLUDES) $(CONFIG_DEFINES)
 
 OBJS := MMITclInfo.o MMITclProc.o MMITclRename.o MMITclLic.o MMIwarp.o \
@@ -42,7 +42,7 @@ OBJ_DIR = o/$(TARGET)
 # The VPATH means something to gmake.
 VPATH = $(OBJ_DIR)
 
-# These are flags that must be passed to gcc when making a shared object library.
+# These are flags that must be passed to clang when making a shared object library.
 # The -DMAKE_PACKAGE=1 controls stuff inside mmilock.c
 SOFLAGS = -fPIC -shared -DMAKE_PACKAGE=1
 
@@ -61,8 +61,8 @@ $(OBJ_DIR)/%.o: %.c
 all: $(OBJ_DIR)/$(LIBTCLMODS) sema_package.so
 
 sema_package.so: mmilock.c
-	gcc -c $(COMPILE_FLAGS) $(SOFLAGS) -o $(OBJ_DIR)/shared_mmilock.o mmilock.c
-	gcc $(SOFLAGS) -o $(OBJ_DIR)/mmi_sema_package.so $(OBJ_DIR)/shared_mmilock.o
+	$(CC) -c $(COMPILE_FLAGS) $(SOFLAGS) -o $(OBJ_DIR)/shared_mmilock.o mmilock.c
+	$(CC) $(SOFLAGS) -o $(OBJ_DIR)/mmi_sema_package.so $(OBJ_DIR)/shared_mmilock.o
 
 
 $(OBJ_DIR)/$(LIBTCLMODS): $(OBJS)

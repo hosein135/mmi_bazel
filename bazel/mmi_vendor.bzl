@@ -1,6 +1,6 @@
 """Compile the Micro Magic CAD tree with the Nix toolchain.
 
-Nix has already captured gcc, make, headers, libraries, and flags in
+Nix has already captured clang, make, headers, libraries, and flags in
 `@mmi_nix_env//:mmi-env-bash`. This rule runs that wrapper over the existing
 patch, make, and install scripts and returns the installed tree.
 """

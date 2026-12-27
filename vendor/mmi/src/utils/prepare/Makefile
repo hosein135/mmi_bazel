@@ -31,7 +31,7 @@
 
 #CFLAGS := -I${MMI_UTILS}
 
-CC := gcc
+CC := clang
 
 
 OBJ_DIR = o/$(TARGET)

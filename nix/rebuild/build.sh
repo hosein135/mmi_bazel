@@ -50,7 +50,7 @@ mmi_is_native() {
   file -L "$f" | grep -q 'ELF 64-bit'
 }
 
-# MinGW gcc appends .exe when -o has no extension. Keep the unsuffixed
+# MinGW clang appends .exe when -o has no extension. Keep the unsuffixed
 # name the install scripts look up, when that name is not already there.
 mmi_unsuffix_exe() {
   local f
@@ -61,16 +61,16 @@ mmi_unsuffix_exe() {
   done
 }
 
-: "${CC:=gcc}"
-: "${CXX:=g++}"
+: "${CC:=clang}"
+: "${CXX:=clang++}"
 export CC CXX
 : "${SOURCE_DATE_EPOCH:=315532800}"
 export SOURCE_DATE_EPOCH
 # Do not add -D__DATE__ / -D__TIME__. The date string contains spaces
 # ("Jan  1 1980"); Nix's cc-wrapper word-splits NIX_CFLAGS_COMPILE and
-# GCC 14 then reports: error: duplicate 'unsigned'. GCC already stamps
-# those builtins from SOURCE_DATE_EPOCH.
-export CFLAGS="${CFLAGS:--std=gnu89 -fcommon -fno-strict-aliasing -O2 -frandom-seed=mmi-cad-040526 -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0} -Wno-error -Wno-implicit-function-declaration -Wno-implicit-int -Wno-int-conversion -Wno-incompatible-pointer-types -Wno-pointer-to-int-cast -Wno-int-to-pointer-cast -Wno-return-type -Wno-unused -Wno-old-style-definition -Wno-declaration-after-statement -include float.h -DCLK_TCK=100 -DUSE_SYSTEM_MALLOC"
+# the compiler then reports: error: duplicate 'unsigned'. Clang already
+# stamps those builtins from SOURCE_DATE_EPOCH.
+export CFLAGS="${CFLAGS:--std=gnu89 -fcommon -fno-strict-aliasing -O2 -frandom-seed=mmi-cad-040526 -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0} -Wno-error -Wno-implicit-function-declaration -Wno-implicit-int -Wno-int-conversion -Wno-incompatible-pointer-types -Wno-incompatible-function-pointer-types -Wno-pointer-to-int-cast -Wno-int-to-pointer-cast -Wno-return-type -Wno-unused -Wno-old-style-definition -Wno-declaration-after-statement -Wno-deprecated-non-prototype -Wno-unknown-warning-option -include float.h -DCLK_TCK=100 -DUSE_SYSTEM_MALLOC"
 
 export LC_ALL=C
 export LANG=C
@@ -102,7 +102,7 @@ build_tcl() {
   printf '%s\n' '#!/bin/sh' 'echo x86_64-unknown-linux-gnu' > config.guess
   chmod +x config.guess configure 2>/dev/null || true
   rm -f config.cache config.status
-  bash ./configure --disable-shared --disable-load --enable-gcc \
+  CC="${CC}" bash ./configure --disable-shared --disable-load --enable-gcc \
     --cache-file=/dev/null --prefix="${UTILS}/tcltk/install-x64"
   make -e -j1 CFLAGS="${CFLAGS}"
   cp -f libtcl8.0.a "${LIBDIR}/" || cp -f *.a "${LIBDIR}/libtcl8.0.a"
@@ -126,7 +126,7 @@ build_tk() {
   printf '%s\n' '#!/bin/sh' 'echo x86_64-unknown-linux-gnu' > config.guess
   chmod +x config.guess configure 2>/dev/null || true
   rm -f config.cache config.status
-  bash ./configure --disable-shared --disable-load --enable-gcc \
+  CC="${CC}" bash ./configure --disable-shared --disable-load --enable-gcc \
     --cache-file=/dev/null \
     --with-tcl="${UTILS}/tcltk/tcl8.0.4/unix" \
     --prefix="${UTILS}/tcltk/install-x64"
@@ -159,9 +159,9 @@ build_prepare() {
   mkdir -p "${UTILS}/bin.${MMI_LIBTAG}"
   # prepare rewrites Tcl into C headers on the machine running the build.
   # CC is the MinGW cross compiler when MMI_OS=windows, so use the host cc.
-  local host_cc="${CC:-gcc}"
+  local host_cc="${CC:-clang}"
   if [ "$MMI_OS" = windows ]; then
-    host_cc="${HOST_CC:-cc}"
+    host_cc="${HOST_CC:-clang}"
   fi
   ${host_cc} ${CFLAGS} "${UTILS}/prepare/prepare.c" -o "${UTILS}/bin.${MMI_LIBTAG}/prepare"
   chmod +x "${UTILS}/bin.${MMI_LIBTAG}/prepare"
@@ -196,7 +196,7 @@ EOF
   rm -f config.cache config.status
   local inc="-I${UTILS}/tcltk/tk8.0.4/generic -I${UTILS}/tcltk/tk8.0.4/unix -I${UTILS}/tcltk/tcl8.0.4/generic -I${UTILS}/tcltk/tcl8.0.4/unix"
   [ -d "${UTILS}/tcltk/tk8.0/generic" ] && inc="${inc} -I${UTILS}/tcltk/tk8.0/generic -I${UTILS}/tcltk/tcl8.0/generic"
-  CFLAGS="${CFLAGS} ${inc}" bash ./configure --disable-shared --enable-gcc --cache-file=/dev/null \
+  CC="${CC}" CFLAGS="${CFLAGS} ${inc}" bash ./configure --disable-shared --enable-gcc --cache-file=/dev/null \
     --with-tcl="${UTILS}/tcltk/tcl8.0.4/unix" \
     --with-tk="${UTILS}/tcltk/tk8.0.4/unix" \
     --prefix="${UTILS}/tcltk/install-x64"
@@ -236,7 +236,7 @@ build_tclmods() {
     tclmods_target="o/${MMI_LIBTAG}/libtclmods8.0.a"
   fi
   make -j1 MMI_UTILS="${UTILS}" TARGET="${MMI_LIBTAG}" \
-    CC="${CC:-gcc}" CFLAGS="${CFLAGS}" AR="${AR}" RANLIB="${RANLIB}" \
+    CC="${CC:-clang}" CFLAGS="${CFLAGS}" AR="${AR}" RANLIB="${RANLIB}" \
     ${tclmods_target}
   local built="o/${MMI_LIBTAG}/libtclmods8.0.a"
   if [ ! -f "$built" ]; then
@@ -343,14 +343,14 @@ build_edif2sue() {
   local d="${SRC}/edif2sue1.2.12"
   [ -d "$d" ] || { log "ERROR: edif2sue sources missing"; exit 1; }
   cd "$d"
-  # Do not leak C-only -std=gnu89 / -Wno-implicit-int into g++.
-  local cxxflags="-fcommon -O2 -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -fpermissive -Wno-write-strings -Wno-error -std=gnu++98"
+  # Do not leak C-only -std=gnu89 / -Wno-implicit-int into clang++.
+  local cxxflags="-fcommon -O2 -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -Wno-write-strings -Wno-error -Wno-deprecated-declarations -std=gnu++98"
   if ! NIX_CFLAGS_COMPILE="" NIX_CXXFLAGS_COMPILE="${cxxflags}" \
       make MMI_UTILS="${UTILS}" MMI_CAD="${SRC}" TARGET2="${MMI_BIN_OS}" \
-      CC="${CXX:-g++}" CXX="${CXX:-g++}" \
+      CC="${CXX:-clang++}" CXX="${CXX:-clang++}" \
       CFLAGS="${cxxflags}" CXXFLAGS="${cxxflags}" \
       -j1; then
-    log "edif2sue make failed, compiling with g++"
+    log "edif2sue make failed, compiling with clang++"
     shopt -s nullglob
     local srcs=(./*.cc)
     shopt -u nullglob
@@ -359,8 +359,8 @@ build_edif2sue() {
       exit 1
     fi
     NIX_CFLAGS_COMPILE="" NIX_CXXFLAGS_COMPILE="${cxxflags}" \
-      ${CXX:-g++} ${cxxflags} -I. -DE2S_VERSION='"1.2.12"' -c "${srcs[@]}"
-    NIX_CFLAGS_COMPILE="" ${CXX:-g++} -o "edif2sue.${MMI_BIN_OS}" ./*.o -lm
+      ${CXX:-clang++} ${cxxflags} -I. -DE2S_VERSION='"1.2.12"' -c "${srcs[@]}"
+    NIX_CFLAGS_COMPILE="" ${CXX:-clang++} -o "edif2sue.${MMI_BIN_OS}" ./*.o -lm
   fi
   mmi_unsuffix_exe "edif2sue.${MMI_BIN_OS}" edif2sue
   if [ ! -x "edif2sue.${MMI_BIN_OS}" ] && [ ! -x edif2sue ] && [ ! -x edif2sue.linux ]; then
@@ -374,7 +374,7 @@ build_sue_tee() {
   log "sue_tee"
   mkdir -p "${SRC}/sue4.4/bin.${MMI_BIN_OS}"
   # sue_tee.c uses // comments (not valid gnu89).
-  ${CC:-gcc} -O2 -fcommon -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 \
+  ${CC:-clang} -O2 -fcommon -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 \
     "${SRC}/sue4.4/build/sue_tee.c" -o "${SRC}/sue4.4/bin.${MMI_BIN_OS}/sue_tee"
   mmi_unsuffix_exe "${SRC}/sue4.4/bin.${MMI_BIN_OS}/sue_tee"
   cd "${ROOT}"

@@ -46,8 +46,8 @@ EXACT = {
 }
 
 REQUIRED = [
-    "gcc",
-    "g++",
+    "clang",
+    "clang++",
     "cpp",
     "make",
     "python3",

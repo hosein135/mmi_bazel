@@ -10,7 +10,7 @@
 DEFINES      = 
 CFLAGS       =  
 EXTRA_CFLAGS = -Wwrite-strings -Wshadow -Wtraditional -fwritable-strings -Wall
-CC 	     = gcc
+CC 	     = clang
 
 # ------------------------------------------------------------------------
 #       Source and target installation directories

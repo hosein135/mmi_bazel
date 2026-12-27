@@ -20,12 +20,18 @@
       sourceDateEpoch = "315532800";
       bazelPkg = pkgs.bazel_7 or pkgs.bazel;
       installers = import ./nix/installers.nix { inherit pkgs; };
+      clangStdenv = pkgs.llvmPackages.stdenv;
+      clangCflags = "-std=gnu89 -fcommon -fno-strict-aliasing -frandom-seed=mmi-cad-040526 -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -Wno-error -Wno-implicit-function-declaration -Wno-implicit-int -Wno-int-conversion -Wno-incompatible-pointer-types -Wno-incompatible-function-pointer-types -Wno-pointer-to-int-cast -Wno-int-to-pointer-cast -Wno-return-type -Wno-unused -Wno-deprecated-non-prototype -Wno-unknown-warning-option -include float.h -DCLK_TCK=100 -DUSE_SYSTEM_MALLOC";
+      cppWrapper = pkgs.writeShellScriptBin "cpp" ''
+        exec clang -E "$@"
+      '';
 
       # Same compiler and libraries the CAD makefiles were rebuilt with.
       # This derivation stops after writing bin/mmi-env-bash. It does not
       # run nix/rebuild/build.sh.
       toolchainNative = with pkgs; [
-        gcc
+        llvmPackages.clang
+        cppWrapper
         binutils
         gnumake
         python3
@@ -61,7 +67,7 @@
         libXrender
       ];
 
-      bazelEnv = pkgs.stdenv.mkDerivation {
+      bazelEnv = clangStdenv.mkDerivation {
         pname = "mmi-bazel-env";
         version = "040526";
         # Present so stdenv accepts the derivation. dontUnpack keeps it unused.
@@ -80,7 +86,9 @@
           "pic"
           "strictoverflow"
         ];
-        NIX_CFLAGS_COMPILE = "-std=gnu89 -fcommon -fno-strict-aliasing -frandom-seed=mmi-cad-040526 -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -fpermissive -Wno-error -Wno-implicit-function-declaration -Wno-implicit-int -Wno-int-conversion -Wno-incompatible-pointer-types -Wno-pointer-to-int-cast -Wno-int-to-pointer-cast -Wno-return-type -Wno-unused -Wno-builtin-declaration-mismatch -Wno-endif-labels -include float.h -DCLK_TCK=100 -DUSE_SYSTEM_MALLOC";
+        CC = "clang";
+        CXX = "clang++";
+        NIX_CFLAGS_COMPILE = clangCflags;
         SOURCE_DATE_EPOCH = sourceDateEpoch;
         TZ = "UTC";
         LC_ALL = "C";

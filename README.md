@@ -2,7 +2,7 @@
 
 Nix prepares the compiler environment. Bazel compiles the CAD sources.
 
-The toolchain derivation `.#bazel-env` installs gcc, GNU make, Python, Tcl, tar, m4, and the X11 headers and libraries, then writes those paths and the compiler flags into `bin/mmi-env-bash`. It does not compile MAX, SUE, or NST.
+The toolchain derivation `.#bazel-env` installs clang, GNU make, Python, Tcl, tar, m4, and the X11 headers and libraries, then writes those paths and the compiler flags into `bin/mmi-env-bash`. It does not compile MAX, SUE, or NST.
 
 `bazel build //:mmi-vendor` runs that wrapper. The wrapper's shell executes `bazel/compile.sh`, which patches `vendor/mmi`, runs the existing makefiles, and installs the ELF 64-bit tools.
 
@@ -10,7 +10,7 @@ The toolchain derivation `.#bazel-env` installs gcc, GNU make, Python, Tcl, tar,
 
 - x86_64 Linux (bare metal, a VM, or WSL2), or x64 Windows in an MSYS2 MINGW64 shell
 - On Linux: Nix with flakes (Nix 2.28 or newer is fine) and a few GiB free on the first build, so Nix can fetch nixpkgs and Bazel can compile the tree
-- On Windows: MinGW-w64 gcc, GNU make, and Python 3. `bash windows/build.sh DEST` compiles PE32+ binaries into `DEST/mmi`. That compile is separate from the installer scripts and needs several GiB of temporary space
+- On Windows: MinGW-w64 clang, GNU make, and Python 3. `bash windows/build.sh DEST` compiles PE32+ binaries into `DEST/mmi`. That compile is separate from the installer scripts and needs several GiB of temporary space
 
 Bazel 7 comes from the Nix shell and still targets x86_64 Linux. The Windows compile uses the same patched sources and links Tk's Win32 GDI layer instead of libX11. x64 Windows is LLP64 (`long` is 32 bits), so pointer-sized values stay in `intptr_t`.
 
@@ -50,7 +50,7 @@ The previous all-in-Nix FHS runner is described in `README.nix-fhs.md`. This tre
 
 ## Installers
 
-Both installers are Nix packages. WiX the dotnet tool is not in nixpkgs; the MSI is packed with `msitools` (`wixl` and `wixl-heat`). The Windows binaries are cross-compiled with `pkgsCross.mingwW64`. The Flatpak runner uses Nix's `flatpak` and `flatpak-builder`.
+Both installers are Nix packages. WiX the dotnet tool is not in nixpkgs; the MSI is packed with `msitools` (`wixl` and `wixl-heat`). The Windows binaries are cross-compiled with clang targeting MinGW-w64. The Flatpak runner uses Nix's `flatpak` and `flatpak-builder`.
 
 ```bash
 ./run.sh --feature windows

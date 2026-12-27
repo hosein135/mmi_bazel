@@ -3,7 +3,7 @@
 # anything and does not produce an installer.
 
 UTILS ?=
-CC ?= gcc
+CC ?= clang
 CFLAGS ?= -O2 -std=gnu89 -fcommon
 # build.sh exports AR="ar -D rc" for the Unix archives. A plain ar is
 # what the recipes below expect.
