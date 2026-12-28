@@ -64,6 +64,7 @@ EOF
     inherit src;
     nativeBuildInputs = [
       mingwBin
+      pkgs.llvmPackages.clang
       pkgs.python3
       pkgs.tcl
       pkgs.msitools
@@ -90,7 +91,9 @@ EOF
       export MMI_OS=windows
       export CC=clang
       export CXX=clang++
-      export HOST_CC=clang
+      # build_prepare compiles a host tool that runs during the build.
+      # mingwBin's clang is the cross compiler, so use the native clang.
+      export HOST_CC="${pkgs.llvmPackages.clang}/bin/clang"
       export SOURCE_DATE_EPOCH="''${SOURCE_DATE_EPOCH:-315532800}"
       bash windows/build.sh "$TMPDIR/prefix"
       bash nix/build-windows-msi.sh "$TMPDIR/prefix/mmi" "$TMPDIR/MicroMagic-x64.msi"

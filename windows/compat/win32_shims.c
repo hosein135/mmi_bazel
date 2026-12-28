@@ -17,6 +17,17 @@ char *rindex(const char *s, int c)
     return strrchr(s, c);
 }
 
+/* BSD random number aliases used by gemini. */
+long random(void)
+{
+    return rand();
+}
+
+void srandom(unsigned int seed)
+{
+    srand(seed);
+}
+
 /* Tk's Win32 GDI Xlib has no X protocol flush. */
 void XFlush(void *display)
 {

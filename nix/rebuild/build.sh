@@ -70,7 +70,7 @@ export SOURCE_DATE_EPOCH
 # ("Jan  1 1980"); Nix's cc-wrapper word-splits NIX_CFLAGS_COMPILE and
 # the compiler then reports: error: duplicate 'unsigned'. Clang already
 # stamps those builtins from SOURCE_DATE_EPOCH.
-export CFLAGS="${CFLAGS:--std=gnu89 -fcommon -fno-strict-aliasing -O2 -frandom-seed=mmi-cad-040526 -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0} -Wno-error -Wno-implicit-function-declaration -Wno-implicit-int -Wno-int-conversion -Wno-incompatible-pointer-types -Wno-incompatible-function-pointer-types -Wno-pointer-to-int-cast -Wno-int-to-pointer-cast -Wno-return-type -Wno-unused -Wno-old-style-definition -Wno-declaration-after-statement -Wno-deprecated-non-prototype -Wno-unknown-warning-option -include float.h -DCLK_TCK=100 -DUSE_SYSTEM_MALLOC"
+export CFLAGS="${CFLAGS:--std=gnu89 -fcommon -fno-strict-aliasing -O2 -frandom-seed=mmi-cad-040526 -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0} -DIS_LITTLE_ENDIAN=1 -Wno-error -Wno-implicit-function-declaration -Wno-implicit-int -Wno-int-conversion -Wno-incompatible-pointer-types -Wno-incompatible-function-pointer-types -Wno-pointer-to-int-cast -Wno-int-to-pointer-cast -Wno-return-type -Wno-unused -Wno-old-style-definition -Wno-declaration-after-statement -Wno-deprecated-non-prototype -Wno-unknown-warning-option -include float.h -DCLK_TCK=100 -DUSE_SYSTEM_MALLOC"
 
 export LC_ALL=C
 export LANG=C
@@ -88,6 +88,18 @@ LIBDIR="${UTILS}/lib.${MMI_LIBTAG}"
 mkdir -p "${LIBDIR}"
 
 log() { printf '%s\n' "[mmi-rebuild] $*"; }
+
+# Compile the Win32 POSIX shims (sbrk, index, rindex, XFlush, WinPanic)
+# into a static library linked by MAX's module makefiles.
+if [ "$MMI_OS" = windows ]; then
+  log "Win32 compatibility shims"
+  ${CC} ${CFLAGS} -c "${MMI_REPO}/windows/compat/win32_shims.c" \
+    -o "${LIBDIR}/win32_shims.o"
+  mmi_ar_rcs "${LIBDIR}/libmmiwin32.a" "${LIBDIR}/win32_shims.o"
+  # maxaux tool Makefiles pass -lm; MinGW has no separate libm, so make
+  # libm.a carry the Win32 shims for those link commands.
+  mmi_ar_rcs "${LIBDIR}/libm.a" "${LIBDIR}/win32_shims.o"
+fi
 
 build_tcl() {
   if [ "$MMI_OS" = windows ]; then
@@ -172,6 +184,9 @@ build_blt() {
     log "BLT 2.4 (x64 MinGW static)"
     ln -sfn blt2.4g.i486-linux2.2 "${UTILS}/blt2.4g.${MMI_LIBTAG}" 2>/dev/null \
       || true
+    # The vendor tree ships a prebuilt i486-linux libBLT.a; drop it so the
+    # Windows target actually compiles the sources.
+    rm -f "${UTILS}/blt2.4g.${MMI_LIBTAG}/src/libBLT.a"
     make -C "${MMI_REPO:?set MMI_REPO to the mmi_bazel checkout}" -f windows/tcltk.mk blt \
       UTILS="${UTILS}" CC="${CC}" CFLAGS="${CFLAGS}"
     return

@@ -4,26 +4,59 @@
 *.msi
 *.flatpak
 /bazel-*
+user.bazelrc
+.bazelrc.user
+/result
+/result-*
+.tmp-*
+/run-errors.txt
+/tclIndex
+
+# Runtime CAD data. Keep the directory placeholders.
 data/home/*
 !data/home/.gitkeep
 data/pdks/*
 !data/pdks/.gitkeep
 data/workspace/*
 !data/workspace/.gitkeep
-/result
-/result-*
-.tmp-*
-/run-errors.txt
 
 # Nix store symlink from `nix build -o vendor/result`
 vendor/result
 vendor/result-*
 
-# Rebuilt CAD binaries (Nix store only; do not commit)
+# Rebuilt CAD binaries. Bazel and windows/build.sh compile a temp copy,
+# but an in-tree rebuild can still drop these beside the vendor sources.
 vendor/mmi/bin/
+vendor/mmi/bin.windows/
+vendor/mmi/src/utils/lib.x86_64-linux/
+vendor/mmi/src/utils/lib.x86_64-windows/
+vendor/mmi/src/utils/bin.x86_64-linux/
+vendor/mmi/src/utils/bin.x86_64-windows/
+vendor/mmi/src/**/o/linux/
+vendor/mmi/src/**/o/windows/
+vendor/mmi/src/**/bin.linux/
+vendor/mmi/src/**/bin.windows/
 
 # Do not commit the original archive if it is dropped here again
 vendor/*.tar.gz
 vendor/*.tar
 mmi_pd_*.tar.gz
 mmi_pd_*.tar
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# direnv / local Nix shells
+.direnv/
+
+# Editors and OS
+.clinerules
+.vscode/
+.idea/
+*.swp
+*~
+Thumbs.db
+Desktop.ini
+.DS_Store

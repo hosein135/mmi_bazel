@@ -19,16 +19,24 @@ BLT := $(UTILS)/blt2.4g.i486-linux2.2
 WINLIBS := -lgdi32 -lcomdlg32 -lcomctl32 -lshell32 -lole32 -loleaut32 \
 	-luuid -limm32 -ladvapi32 -luser32 -lkernel32 -lws2_32
 
+# Do not put $(TCL)/compat on the include path: its 1990s stdlib.h,
+# string.h and float.h shadow the MinGW-w64 system headers and conflict
+# with malloc.h (NO_STDLIB_H/NO_STRING_H are not defined for Windows).
 TCL_CFLAGS := $(CFLAGS) -DSTATIC_BUILD -DBUILD_tcl -D__WIN32__ -DWIN32 -D_WIN32 \
-	-I$(TCL)/generic -I$(TCL)/win -I$(TCL)/compat \
+	-I$(TCL)/generic -I$(TCL)/win \
 	-Dstricmp=_stricmp -Dstrnicmp=_strnicmp
 
+# tk.h includes X11/Xlib.h before tkWinPort.h can include windows.h.
+# Force windows.h first so X11's Status/ControlMask macros do not break
+# MinGW-w64's own headers. $(TK)/bitmaps provides the predefined *.bmp files.
 TK_CFLAGS := $(CFLAGS) -DSTATIC_BUILD -DBUILD_tk -D__WIN32__ -DWIN32 -D_WIN32 \
-	-I$(TK)/generic -I$(TK)/win -I$(TK)/xlib -I$(TK)/unix \
+	-DWIN32_LEAN_AND_MEAN=1 -DOEMRESOURCE -include windows.h \
+	-I$(TK)/generic -I$(TK)/win -I$(TK)/xlib -I$(TK)/unix -I$(TK)/bitmaps \
 	-I$(TCL)/generic -I$(TCL)/win \
 	-Dstricmp=_stricmp -Dstrnicmp=_strnicmp
 
 BLT_CFLAGS := $(CFLAGS) -DSTATIC_BUILD -DWIN32 -D__WIN32__ -D_WIN32 \
+	-DWIN32_LEAN_AND_MEAN=1 -DOEMRESOURCE -include windows.h \
 	-I$(BLT)/src -I$(BLT) \
 	-I$(TCL)/generic -I$(TCL)/win \
 	-I$(TK)/generic -I$(TK)/win -I$(TK)/xlib \

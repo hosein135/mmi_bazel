@@ -329,6 +329,575 @@ sed -i 's/BIN_LINUX := bin.i486-linux/BIN_LINUX := bin.linux/' \
   src/max4.3.16/make/Makefile.main \
   src/max4.2.11/make/Makefile.main 2>/dev/null || true
 
+# Tcl 8.0.4's Win32 port defines ESOCKTNOSUPPORT=121 and EPFNOSUPPORT=123
+# when the CRT does not provide them. MinGW-w64's errno.h already uses 121
+# for ENOLINK and 123 for ENOPROTOOPT, which makes the switches in
+# tclPosixStr.c fail with duplicate case values. Move the two Tcl-only
+# socket errno values to unused numbers.
+python3 - << 'PY'
+from pathlib import Path
+p = Path("src/utils/tcltk/tcl8.0.4/win/tclWinPort.h")
+t = p.read_text(encoding="latin-1")
+old = [
+    "#define ESOCKTNOSUPPORT\t121\t/* Socket type not supported */",
+    "#define EPFNOSUPPORT\t123\t/* Protocol family not supported */",
+]
+new = [
+    "#define ESOCKTNOSUPPORT\t141\t/* Socket type not supported (avoid ENOLINK=121) */",
+    "#define EPFNOSUPPORT\t142\t/* Protocol family not supported (avoid ENOPROTOOPT=123) */",
+]
+if all(s in t for s in old):
+    for o, n in zip(old, new):
+        t = t.replace(o, n, 1)
+    p.write_text(t, encoding="latin-1")
+    print("tclWinPort.h: ESOCKTNOSUPPORT/EPFNOSUPPORT avoid MinGW errno.h collisions")
+elif not any(s in t for s in old):
+    print("tclWinPort.h: errno values already patched")
+else:
+    raise SystemExit("tclWinPort.h: unexpected errno definitions")
+PY
+
+# tclWinFCmd.c uses MSVC structured exception handling (try/except) around
+# MoveFile and CopyFile. Clang/MinGW does not support SEH; keep the calls
+# directly for non-MSVC compilers.
+python3 - << 'PY'
+from pathlib import Path
+p = Path("src/utils/tcltk/tcl8.0.4/win/tclWinFCmd.c")
+t = p.read_text(encoding="latin-1")
+pairs = [
+    ("    try {\n\tif (MoveFile(src, dst) != FALSE) {\n\t    return TCL_OK;\n\t}\n    } except (-1) {}\n",
+     "#ifdef _MSC_VER\n    try {\n\tif (MoveFile(src, dst) != FALSE) {\n\t    return TCL_OK;\n\t}\n    } except (-1) {}\n#else\n    if (MoveFile(src, dst) != FALSE) {\n\treturn TCL_OK;\n    }\n#endif\n"),
+    ("    try {\n\tif (CopyFile(src, dst, 0) != FALSE) {\n\t    return TCL_OK;\n\t}\n    } except (-1) {}\n",
+     "#ifdef _MSC_VER\n    try {\n\tif (CopyFile(src, dst, 0) != FALSE) {\n\t    return TCL_OK;\n\t}\n    } except (-1) {}\n#else\n    if (CopyFile(src, dst, 0) != FALSE) {\n\treturn TCL_OK;\n    }\n#endif\n"),
+]
+if all(o in t for o, _ in pairs):
+    for o, n in pairs:
+        t = t.replace(o, n, 1)
+    p.write_text(t, encoding="latin-1")
+    print("tclWinFCmd.c: guard MSVC SEH try/except")
+elif "#ifdef _MSC_VER" in t and "} except (-1) {}" in t:
+    print("tclWinFCmd.c: SEH already guarded")
+else:
+    raise SystemExit("tclWinFCmd.c: unexpected SEH blocks")
+PY
+
+# tclWinMtherr.c declares _matherr with Borland's "struct exception",
+# while MinGW-w64 math.h declares _matherr(struct _exception *).
+python3 - << 'PY'
+from pathlib import Path
+p = Path("src/utils/tcltk/tcl8.0.4/win/tclWinMtherr.c")
+t = p.read_text(encoding="latin-1")
+old = "    struct exception *xPtr;"
+if old in t:
+    p.write_text(t.replace(old, "    struct _exception *xPtr;", 1), encoding="latin-1")
+    print("tclWinMtherr.c: struct _exception")
+elif "struct _exception *xPtr;" not in t:
+    raise SystemExit("tclWinMtherr.c: unexpected _matherr parameter")
+PY
+
+# tclWinPipe.c's static ApplicationType() conflicts with the ApplicationType
+# typedef in MinGW-w64's objidl.h (pulled in by windows.h).
+python3 - << 'PY'
+from pathlib import Path
+p = Path("src/utils/tcltk/tcl8.0.4/win/tclWinPipe.c")
+t = p.read_text(encoding="latin-1")
+if "ApplicationType" in t and "TclWinApplicationType" not in t:
+    p.write_text(t.replace("ApplicationType", "TclWinApplicationType"), encoding="latin-1")
+    print("tclWinPipe.c: renamed ApplicationType -> TclWinApplicationType")
+elif "TclWinApplicationType" not in t:
+    raise SystemExit("tclWinPipe.c: ApplicationType not found")
+PY
+
+# tkWinPort.h defines struct timezone unconditionally; MinGW-w64's time.h
+# already provides the same struct under _TIMEZONE_DEFINED.
+python3 - << 'PY'
+from pathlib import Path
+p = Path("src/utils/tcltk/tk8.0.4/win/tkWinPort.h")
+t = p.read_text(encoding="latin-1")
+old = """struct timezone {
+    int tz_minuteswest;
+    int tz_dsttime;
+};"""
+new = """#ifndef _TIMEZONE_DEFINED
+struct timezone {
+    int tz_minuteswest;
+    int tz_dsttime;
+};
+#endif"""
+if old in t and "#ifndef _TIMEZONE_DEFINED" not in t:
+    p.write_text(t.replace(old, new, 1), encoding="latin-1")
+    print("tkWinPort.h: guard struct timezone")
+elif "#ifndef _TIMEZONE_DEFINED" not in t:
+    raise SystemExit("tkWinPort.h: struct timezone not found")
+PY
+
+# tkWin.h redefines WIN32_LEAN_AND_MEAN unconditionally. windows/tcltk.mk
+# passes -DWIN32_LEAN_AND_MEAN=1 -include windows.h so the Win32 headers are
+# parsed before X11/X.h defines Status/ControlMask.
+python3 - << 'PY'
+from pathlib import Path
+p = Path("src/utils/tcltk/tk8.0.4/win/tkWin.h")
+t = p.read_text(encoding="latin-1")
+old = "#define WIN32_LEAN_AND_MEAN\n"
+new = "#ifndef WIN32_LEAN_AND_MEAN\n#define WIN32_LEAN_AND_MEAN 1\n#endif\n"
+if old in t and "#ifndef WIN32_LEAN_AND_MEAN" not in t:
+    p.write_text(t.replace(old, new, 1), encoding="latin-1")
+    print("tkWin.h: guard WIN32_LEAN_AND_MEAN")
+elif "#ifndef WIN32_LEAN_AND_MEAN" not in t:
+    raise SystemExit("tkWin.h: WIN32_LEAN_AND_MEAN not found")
+PY
+
+# Tk 8.0.4 static helpers that clash with Win32 GDI/USER32 functions.
+python3 - << 'PY'
+import re
+from pathlib import Path
+for rel, old, new in (
+    ("src/utils/tcltk/tk8.0.4/generic/tkCanvBmap.c", "CreateBitmap", "TkCanvCreateBitmap"),
+    ("src/utils/tcltk/tk8.0.4/generic/tkFocus.c", "SetFocus", "TkFocusSetFocus"),
+):
+    p = Path(rel)
+    t = p.read_text(encoding="latin-1")
+    if re.search(rf"\b{old}\b", t) and new not in t:
+        p.write_text(re.sub(rf"\b{old}\b", new, t), encoding="latin-1")
+        print(rel, f": renamed {old} -> {new}")
+    elif new not in t:
+        raise SystemExit(f"{rel}: {old} not found")
+PY
+
+# Tk 8.0.4 win/ uses 32-bit GetWindowLong/SetWindowLong and GWL_* offsets
+# to store pointers. On Win64 MinGW removes GWL_WNDPROC/GWL_USERDATA/DWL_USER;
+# use the pointer-sized variants instead.
+python3 - << 'PY'
+import re
+from pathlib import Path
+
+subs = [
+    (r"\bGWL_WNDPROC\b", "GWLP_WNDPROC"),
+    (r"\bGWL_USERDATA\b", "GWLP_USERDATA"),
+    (r"\bDWL_USER\b", "DWLP_USER"),
+    (r"\b(SetWindowLong|GetWindowLong)\s*\(", r"\1Ptr("),
+    (r"\(DWORD\)\s*(ButtonProc|ScrollbarProc|winButPtr->oldProc|scrollPtr->oldProc|winScrollPtr->oldProc)",
+     r"(LONG_PTR) \1"),
+    (r"\(LONG\)\s*(winPtr|TopLevelProc|NULL)", r"(LONG_PTR) \1"),
+    (r"SetWindowLongPtr\(hDlg, DWLP_USER, lParam\)",
+     "SetWindowLongPtr(hDlg, DWLP_USER, (LONG_PTR) lParam)"),
+    (r"ofnPtr->lCustData\s*=\s*\(DWORD\)custData;",
+     "ofnPtr->lCustData = (ULONG_PTR)custData;"),
+]
+changed = []
+for p in sorted(Path("src/utils/tcltk/tk8.0.4/win").glob("*.c")):
+    t = p.read_text(encoding="latin-1")
+    new = t
+    for pat, rep in subs:
+        new = re.sub(pat, rep, new)
+    if new != t:
+        p.write_text(new, encoding="latin-1")
+        changed.append(p.name)
+print("tk8.0.4 win/: Win64 window-long fixes in", ", ".join(changed))
+PY
+
+# MMI's generic/tkFont.c calls Tk_FreeTextCache/Tk_DrawCharsRotate from
+# unix/tkUnixFont.c for rotated text. Win32 Tk has no XImage cache; provide
+# no-op / unrotated fallbacks.
+python3 - << 'PY'
+from pathlib import Path
+p = Path("src/utils/tcltk/tk8.0.4/win/tkWinFont.c")
+t = p.read_text(encoding="latin-1")
+if "Tk_DrawCharsRotate" not in t:
+    t += """
+/*
+ * MMI's rotated text extensions in generic/tkFont.c call these Unix font
+ * helpers. Win32 Tk has no XImage-based rotated text cache.
+ */
+
+void
+Tk_FreeTextCache(void *cache)
+{
+    ckfree((char *) cache);
+}
+
+void
+Tk_DrawCharsRotate(display, drawable, gc, tkfont, source, numChars, x, y,
+	rot, pcache)
+    Display *display;
+    Drawable drawable;
+    GC gc;
+    Tk_Font tkfont;
+    CONST char *source;
+    int numChars;
+    int x, y;
+    int rot;
+    void **pcache;
+{
+    *pcache = NULL;
+    Tk_DrawChars(display, drawable, gc, tkfont, source, numChars, x, y);
+}
+"""
+    p.write_text(t, encoding="latin-1")
+    print("tkWinFont.c: Tk_FreeTextCache/Tk_DrawCharsRotate stubs")
+PY
+
+# tclmods/mmilock.c uses POSIX fcntl byte-range locks. Emulate them with
+# Win32 LockFileEx/UnlockFileEx on _WIN32 so the semaphore file works there.
+python3 - << 'PY'
+from pathlib import Path
+p = Path("src/utils/tclmods/mmilock.c")
+t = p.read_text(encoding="latin-1")
+if "MMI_WIN32_LOCK" in t:
+    print("mmilock.c: Win32 lock emulation already patched")
+    raise SystemExit(0)
+inc = "#include <sys/stat.h>\n"
+win = inc + """
+/* MMI_WIN32_LOCK: POSIX fcntl byte-range locks are unavailable on Win32.
+ * Emulate the few operations used below with LockFileEx on the CRT fd. */
+#ifdef _WIN32
+#include <windows.h>
+#include <io.h>
+#include <time.h>
+#define F_SETLK 1
+#define F_SETLKW 2
+#define F_GETLK 3
+#define F_WRLCK 4
+#define F_UNLCK 5
+struct flock {
+    int l_type;
+    int l_whence;
+    int l_start;
+    int l_len;
+    int l_pid;
+};
+static int mmi_hostid(void)
+{
+    char host[256] = "";
+    unsigned int h = 0;
+    int i;
+    if (gethostname(host, sizeof(host) - 1) != 0) return 0;
+    for (i = 0; host[i]; i++) h = h * 31 + (unsigned char) host[i];
+    return (int) h;
+}
+#define getpid() ((int) GetCurrentProcessId())
+#define gethostid() mmi_hostid()
+static struct flock s_lock;
+static int lock(int fd, int offset, int cmd, int type)
+{
+    HANDLE h = (HANDLE) _get_osfhandle(fd);
+    OVERLAPPED ovl;
+    DWORD flags;
+
+    memset(&ovl, 0, sizeof(ovl));
+    ovl.Offset = (DWORD) offset;
+    ovl.OffsetHigh = 0;
+
+    if (cmd == F_GETLK) {
+        flags = LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY;
+        if (LockFileEx(h, flags, 0, 1, 0, &ovl)) {
+            UnlockFileEx(h, 0, 1, 0, &ovl);
+            s_lock.l_type = F_UNLCK;
+        } else {
+            s_lock.l_type = F_WRLCK;
+        }
+        return 0;
+    }
+    if (type == F_UNLCK) {
+        if (!UnlockFileEx(h, 0, 1, 0, &ovl)) return -1;
+        return 0;
+    }
+    flags = LOCKFILE_EXCLUSIVE_LOCK;
+    if (cmd == F_SETLK) flags |= LOCKFILE_FAIL_IMMEDIATELY;
+    return LockFileEx(h, flags, 0, 1, 0, &ovl) ? 0 : -1;
+}
+#endif /* _WIN32 */
+"""
+if inc not in t:
+    raise SystemExit("mmilock.c: include anchor not found")
+t = t.replace(inc, win, 1)
+old_lock = "static struct flock s_lock;\nstatic int lock(int fd,int offset,int cmd,int type)\n{"
+if old_lock not in t:
+    raise SystemExit("mmilock.c: lock() not found")
+t = t.replace(old_lock, "#ifndef _WIN32\n" + old_lock, 1)
+end_lock = "    return ret;\n}\n\n/* Update key at offset."
+if end_lock not in t:
+    raise SystemExit("mmilock.c: lock() end not found")
+t = t.replace(end_lock, "    return ret;\n}\n#endif /* _WIN32 */\n\n/* Update key at offset.", 1)
+p.write_text(t, encoding="latin-1")
+print("mmilock.c: Win32 LockFileEx lock emulation")
+PY
+
+# MinGW clang appends .exe to "-o sue"; strip whichever name was produced.
+python3 - << 'PY'
+from pathlib import Path
+p = Path("src/sue4.4/build/Makefile")
+t = p.read_text(encoding="latin-1")
+old = "\tstrip sue\n"
+new = "\tif [ -f sue ]; then strip sue; else strip sue.exe; fi\n"
+if old in t:
+    p.write_text(t.replace(old, new, 1), encoding="latin-1")
+    print("sue/Makefile: strip sue.exe fallback")
+elif new not in t:
+    raise SystemExit("sue/Makefile: strip sue not found")
+PY
+
+# sueAppInit.c's SunOS shared-library hack references matherr(), which
+# MinGW-w64 does not provide (it has _matherr instead).
+python3 - << 'PY'
+from pathlib import Path
+p = Path("src/sue4.4/build/sueAppInit.c")
+t = p.read_text(encoding="latin-1")
+old = """extern int matherr();
+int *tclDummyMathPtr = (int *) matherr;
+"""
+new = """#ifndef _WIN32
+extern int matherr();
+int *tclDummyMathPtr = (int *) matherr;
+#endif
+"""
+if old in t:
+    p.write_text(t.replace(old, new, 1), encoding="latin-1")
+    print("sueAppInit.c: guard SunOS matherr hack")
+elif "#ifndef _WIN32\nextern int matherr();" not in t:
+    raise SystemExit("sueAppInit.c: matherr hack not found")
+PY
+
+# BLT's bltWinUtil.c defines Xlib-on-GDI helpers that collide with Tk 8.0.4's
+# win/ gap files. Prefix just the colliding copies; BLT's other X* helpers
+# remain available to the rest of BLT.
+python3 - << 'PY'
+import re
+from pathlib import Path
+p = Path("src/utils/blt2.4g.i486-linux2.2/src/bltWinUtil.c")
+t = p.read_text(encoding="latin-1")
+names = [
+    "XDrawLines", "XDrawRectangle", "XDrawSegments", "XDrawString",
+    "XFillRectangles", "XGetWindowAttributes", "XSetDashes", "XWarpPointer",
+]
+if "BltXGetWindowAttributes" not in t:
+    for n in names:
+        if not re.search(rf"(?m)^{n}\s*\(", t):
+            raise SystemExit(f"bltWinUtil.c: {n} not found")
+        t = re.sub(rf"\b{n}\b", "Blt" + n, t)
+    p.write_text(t, encoding="latin-1")
+    print("bltWinUtil.c: prefixed", len(names), "colliding X* helpers with Blt")
+PY
+
+# MinGW's <stdlib.h> pulls in <malloc.h>, which resolves to Magic's own
+# unguarded malloc.h under -I ../include. Add include guards so both
+# headers can be included in the same translation unit.
+python3 - << 'PY'
+from pathlib import Path
+for p in Path("src").glob("max*/maxaux/ext/include/malloc.h"):
+    t = p.read_text(encoding="latin-1")
+    if "MMI_MAGIC_MALLOC_H" in t:
+        continue
+    t = "#ifndef MMI_MAGIC_MALLOC_H\n#define MMI_MAGIC_MALLOC_H\n\n" + t.rstrip() + "\n\n#endif /* MMI_MAGIC_MALLOC_H */\n"
+    p.write_text(t, encoding="latin-1")
+    print(p, ": include guard")
+PY
+
+# MAX's heap-size statistics subtract the Unix linker symbol "end"; on
+# Win32 just report the current sbrk() break instead.
+python3 - << 'PY'
+from pathlib import Path
+for rel in (
+    "src/max4.3.16/m/memory/memStat.c",
+    "src/max4.2.11/m/memory/memStat.c",
+    "src/max4.3.16/m/utils/utlsStat.c",
+    "src/max4.2.11/m/utils/utlsStat.c",
+    "src/max4.3.16/maxaux/ext/utils/runstats.c",
+    "src/max4.2.11/maxaux/ext/utils/runstats.c",
+):
+    p = Path(rel)
+    if not p.is_file():
+        continue
+    t = p.read_text(encoding="latin-1")
+    t = t.replace("extern end;", "#ifndef _WIN32\nextern end;\n#endif")
+    t = t.replace(
+        "  return (unsigned long) sbrk(0) - (unsigned long) &end;",
+        "#ifdef _WIN32\n"
+        "  return (unsigned long) sbrk(0);\n"
+        "#else\n"
+        "  return (unsigned long) sbrk(0) - (unsigned long) &end;\n"
+        "#endif",
+    )
+    t = t.replace("(int) &end", "0 /* &end */")
+    p.write_text(t, encoding="latin-1")
+    print(rel, ": guard Unix end symbol")
+PY
+
+# MAX's X error handler checks the X_FreeColors protocol opcode, which is
+# not defined in Tk's Win32 GDI Xlib headers (and never occurs there).
+python3 - << 'PY'
+from pathlib import Path
+for rel in (
+    "src/max4.3.16/m/graphics/graphics1.c",
+    "src/max4.2.11/m/graphics/graphics1.c",
+):
+    p = Path(rel)
+    if not p.is_file():
+        continue
+    t = p.read_text(encoding="latin-1")
+    old = """  if(error->request_code == X_FreeColors && 
+     error->error_code == BadAccess) 
+  {
+    return 0;
+  }
+"""
+    new = """#ifndef _WIN32
+  if(error->request_code == X_FreeColors && 
+     error->error_code == BadAccess) 
+  {
+    return 0;
+  }
+#endif
+"""
+    if old in t:
+        p.write_text(t.replace(old, new, 1), encoding="latin-1")
+        print(rel, ": guard X_FreeColors check")
+    elif "#ifndef _WIN32\n  if(error->request_code == X_FreeColors" not in t:
+        raise SystemExit(f"{rel}: X_FreeColors block not found")
+PY
+
+# ExtTimes.c uses BSD getrusage()/sys/resource.h. On Win32 use clock()
+# instead (only used for extraction timing statistics).
+python3 - << 'PY'
+from pathlib import Path
+for rel in (
+    "src/max4.3.16/m/extract/ExtTimes.c",
+    "src/max4.2.11/m/extract/ExtTimes.c",
+):
+    p = Path(rel)
+    if not p.is_file():
+        continue
+    t = p.read_text(encoding="latin-1")
+    if "MMI_WIN32_CLOCK" in t:
+        continue
+    old_inc = "#include <sys/resource.h>\n"
+    new_inc = ("/* MMI_WIN32_CLOCK */\n"
+               "#ifdef _WIN32\n#include <time.h>\n#else\n"
+               "#include <sys/resource.h>\n#endif\n")
+    if old_inc not in t:
+        raise SystemExit(f"{rel}: sys/resource.h include not found")
+    t = t.replace(old_inc, new_inc, 1)
+    old_if = "#ifdef SYSV\n    tv->tv_sec = 0;\n    tv->tv_usec = 0;\n#else"
+    new_if = """#if defined(SYSV) || defined(_WIN32)
+    {
+        clock_t t1 = clock(), t2;
+        (*proc)(def);
+        t2 = clock() - t1;
+        tv->tv_sec = t2 / CLOCKS_PER_SEC;
+        tv->tv_usec = (t2 % CLOCKS_PER_SEC) * 1000000 / CLOCKS_PER_SEC;
+    }
+#else"""
+    if old_if not in t:
+        raise SystemExit(f"{rel}: extTimeProc SYSV branch not found")
+    t = t.replace(old_if, new_if, 1)
+    p.write_text(t, encoding="latin-1")
+    print(rel, ": Win32 clock() timing")
+PY
+
+# MinGW clang appends .exe to "-o nst"; strip whichever name was produced.
+python3 - << 'PY'
+from pathlib import Path
+p = Path("src/nst2.4/Makefile")
+t = p.read_text(encoding="latin-1")
+old = "\tstrip nst\n"
+new = "\tif [ -f nst ]; then strip nst; else strip nst.exe; fi\n"
+if old in t:
+    p.write_text(t.replace(old, new, 1), encoding="latin-1")
+    print("nst/Makefile: strip nst.exe fallback")
+elif new not in t:
+    raise SystemExit("nst/Makefile: strip nst not found")
+PY
+
+# NST uses BSD index()/rindex() and SunOS matherr(), absent on MinGW-w64.
+python3 - << 'PY'
+import re
+from pathlib import Path
+p = Path("src/nst2.4/nst.c")
+t = p.read_text(encoding="latin-1")
+t = re.sub(r"\brindex\s*\(", "strrchr(", t)
+t = re.sub(r"\bindex\s*\(", "strchr(", t)
+p.write_text(t, encoding="latin-1")
+print("nst.c: index/rindex -> strchr/strrchr")
+
+p = Path("src/nst2.4/nstAppInit.c")
+t = p.read_text(encoding="latin-1")
+old = """extern int matherr();
+int *tclDummyMathPtr = (int *) matherr;
+"""
+new = """#ifndef _WIN32
+extern int matherr();
+int *tclDummyMathPtr = (int *) matherr;
+#endif
+"""
+if old in t:
+    p.write_text(t.replace(old, new, 1), encoding="latin-1")
+    print("nstAppInit.c: guard SunOS matherr hack")
+elif "#ifndef _WIN32\nextern int matherr();" not in t:
+    raise SystemExit("nstAppInit.c: matherr hack not found")
+PY
+
+# BLT's Win32 config assumes libjpeg is installed. Disable optional JPEG
+# support (see BLT's Makefile.mingw32 comment).
+python3 - << 'PY'
+from pathlib import Path
+p = Path("src/utils/blt2.4g.i486-linux2.2/src/bltWinConfig.h")
+t = p.read_text(encoding="latin-1")
+old = "#define HAVE_JPEGLIB_H\t1"
+if old in t:
+    p.write_text(t.replace(old, "/* #undef HAVE_JPEGLIB_H */", 1), encoding="latin-1")
+    print("bltWinConfig.h: disable HAVE_JPEGLIB_H")
+elif "/* #undef HAVE_JPEGLIB_H */" not in t:
+    raise SystemExit("bltWinConfig.h: HAVE_JPEGLIB_H not found")
+PY
+
+# MinGW-w64's CRT is msvcrt (no separate -lc/-lm).
+python3 - << 'PY'
+from pathlib import Path
+p = Path("src/utils/config/main.common")
+t = p.read_text(encoding="latin-1")
+old = """CONFIG_LIBS    :=  $(UTILS_LIB) $(LM_LIB) $(TK_LIB) $(TCL_LIB) \\
+		   $(TARGET_SPECIFIC_LIB) -lm -lc
+"""
+new = """CONFIG_LIBS    :=  $(UTILS_LIB) $(LM_LIB) $(TK_LIB) $(TCL_LIB) \\
+		   $(TARGET_SPECIFIC_LIB)
+ifeq "$(TARGET_OS)" "WINDOWS"
+CONFIG_LIBS    += -L$(C_LIB_DIR) -lmmiwin32
+else
+CONFIG_LIBS    += -lm -lc
+endif
+"""
+if old in t:
+    p.write_text(t.replace(old, new, 1), encoding="latin-1")
+    print("main.common: -lm -lc only for Unix")
+elif 'ifneq "$(TARGET_OS)" "WINDOWS"' not in t:
+    raise SystemExit("main.common: CONFIG_LIBS not found")
+PY
+
+# MAX's module makefiles compile with CONFIG_CFLAGS, ignoring the CFLAGS
+# exported by build.sh. Add the same clang warning suppressions there.
+python3 - << 'PY'
+from pathlib import Path
+p = Path("src/utils/config/main.common")
+t = p.read_text(encoding="latin-1")
+old = "CONFIG_CFLAGS := $(TARGET_SPECIFIC_CFLAGS)\n"
+new = """CONFIG_CFLAGS := $(TARGET_SPECIFIC_CFLAGS) -I$(MMI_REPO)/windows/compat \\
+	-L$(C_LIB_DIR) -include float.h -DCLK_TCK=100 -DIS_LITTLE_ENDIAN=1 \\
+	-fcommon -std=gnu89 -fno-strict-aliasing -O2 \\
+	-Wno-error -Wno-implicit-function-declaration -Wno-implicit-int \\
+	-Wno-int-conversion -Wno-incompatible-pointer-types \\
+	-Wno-incompatible-function-pointer-types -Wno-pointer-to-int-cast \\
+	-Wno-int-to-pointer-cast -Wno-return-type -Wno-unused \\
+	-Wno-old-style-definition -Wno-declaration-after-statement \\
+	-Wno-deprecated-non-prototype -Wno-unknown-warning-option \\
+	-Wno-shift-overflow -Wno-logical-not-parentheses -Wno-format
+"""
+if old in t:
+    p.write_text(t.replace(old, new, 1), encoding="latin-1")
+    print("main.common: CONFIG_CFLAGS warning suppressions")
+elif "-Wno-implicit-function-declaration" not in t:
+    raise SystemExit("main.common: CONFIG_CFLAGS not found")
+PY
+
 # Tcl/Tk 8.0: drop i486 config.cache and do not let uname -r (WSL) break case $system.
 for d in src/utils/tcltk/tcl8.0.4/unix src/utils/tcltk/tk8.0.4/unix; do
   rm -f "$d/config.cache" "$d/config.status" "$d/config.log"
@@ -1043,6 +1612,15 @@ efReadError(char *fmt, ...)
 """,
         "efReadError stdarg",
     )
+    p_ef = Path(f"src/{maxv}/maxaux/ext/extflat/EFread.c")
+    t_ef = p_ef.read_text(encoding="latin-1")
+    if "void efReadError(char *fmt, ...);" not in t_ef:
+        t_ef = t_ef.replace(
+            '#include "paths.h"\n',
+            '#include "paths.h"\n\nvoid efReadError(char *fmt, ...);\n',
+            1,
+        )
+        p_ef.write_text(t_ef, encoding="latin-1")
     subst(
         f"src/{maxv}/maxaux/irsim/src/ana11/textwind.c",
         """public void PRINTF( va_alist )
